@@ -1,0 +1,9 @@
+{
+  "keep_email": "you@gmail.com",
+  "master_token": "",
+  "app_user_email": "you@gmail.com",
+  "service_account": "service-account.json",
+  "keep_list_titles": ["Shopping list", "Shopping List", "רשימת קניות"],
+  "after_import": "delete",
+  "poll_seconds": 60
+}

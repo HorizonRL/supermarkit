@@ -1,0 +1,3 @@
+gkeepapi==0.16.0
+gpsoauth==1.1.1
+firebase-admin==6.6.0

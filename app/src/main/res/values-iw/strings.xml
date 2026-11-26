@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signin_tagline">רשימות קניות משותפות ומעקב חי אחרי הקניות עם בני הבית.</string>
+    <string name="signin_google">התחברות עם Google</string>
+    <string name="signin_failed">ההתחברות נכשלה: %1$s</string>
+    <string name="signin_emulator_note">מצב בדיקה מקומי (אמולטור Firebase): התחברו עם כל חשבון Google לבדיקה.</string>
+    <string name="signin_test_title">חשבון Google לבדיקה</string>
+    <string name="signin_continue">המשך</string>
+    <string name="name">שם</string>
+    <string name="email">אימייל</string>
+    <string name="cancel">ביטול</string>
+
+    <string name="my_lists">הרשימות שלי</string>
+    <string name="stores">חנויות</string>
+    <string name="settings">הגדרות</string>
+    <string name="new_list">רשימה חדשה</string>
+    <string name="no_lists_title">אין עדיין רשימות</string>
+    <string name="no_lists_body">צרו רשימה, הוסיפו פריטים בשניות ושתפו עם בני הבית.</string>
+    <string name="create_first_list">צרו את הרשימה הראשונה</string>
+    <plurals name="items_count">
+        <item quantity="one">פריט אחד</item>
+        <item quantity="two">%1$d פריטים</item>
+        <item quantity="other">%1$d פריטים</item>
+    </plurals>
+    <string name="shopping_now">בקניות עכשיו</string>
+    <string-array name="list_name_suggestions">
+        <item>קניות שבועיות</item>
+        <item>סופר</item>
+        <item>שוק</item>
+        <item>פארם</item>
+        <item>מסיבה</item>
+        <item>על האש</item>
+    </string-array>
+    <string name="default_list_name">רשימת קניות</string>
+    <string name="pick_icon">אייקון</string>
+    <string name="create_and_add_items">צור והוסף פריטים</string>
+
+    <string name="cat_produce">פירות וירקות</string>
+    <string name="cat_dairy">חלב וביצים</string>
+    <string name="cat_meat">בשר ודגים</string>
+    <string name="cat_bakery">מאפייה</string>
+    <string name="cat_pantry">מזווה</string>
+    <string name="cat_spices">תבלינים ורטבים</string>
+    <string name="cat_frozen">קפואים</string>
+    <string name="cat_drinks">משקאות</string>
+    <string name="cat_snacks">חטיפים ומתוקים</string>
+    <string name="cat_breakfast">ארוחת בוקר וקפה</string>
+    <string name="cat_household">ניקיון ובית</string>
+    <string name="cat_personal">טיפוח</string>
+    <string name="cat_baby">תינוקות</string>
+    <string name="cat_pets">חיות מחמד</string>
+    <string name="cat_other">אחר</string>
+
+    <string name="unit_unit">יח׳</string>
+    <string name="unit_kg">ק״ג</string>
+    <string name="unit_g">גרם</string>
+    <string name="unit_l">ליטר</string>
+    <string name="unit_ml">מ״ל</string>
+    <string name="unit_pack">חבילות</string>
+    <string name="decrease">הפחת</string>
+    <string name="increase">הוסף</string>
+
+    <string name="added_items">נוסף</string>
+    <string name="amount_updated">הכמות עודכנה</string>
+    <string name="item_deleted">נמחק</string>
+    <string name="undo">ביטול</string>
+    <string name="back">חזרה</string>
+    <string name="share">שיתוף</string>
+    <string name="history">היסטוריה</string>
+    <string name="more">עוד</string>
+    <string name="rename_list">שינוי שם</string>
+    <string name="duplicate_list">שכפול רשימה</string>
+    <string name="list_copy_name">%1$s (עותק)</string>
+    <string name="manage_stores">ניהול חנויות</string>
+    <string name="delete_list">מחיקת רשימה</string>
+    <string name="leave_list">עזיבת רשימה</string>
+    <string name="delete_list_confirm">הרשימה, הפריטים וההיסטוריה יימחקו לכל המשתתפים.</string>
+    <string name="leave_list_confirm">הרשימה לא תופיע אצלך יותר.</string>
+    <string name="delete">מחיקה</string>
+    <string name="leave">עזיבה</string>
+    <string name="start_shopping_n">יוצאים לקניות (%1$d)</string>
+    <string name="session_in_progress_by">%1$s בקניות עכשיו</string>
+    <string name="tap_to_follow">הקישו כדי לעקוב בזמן אמת</string>
+    <string name="empty_list_title">הרשימה ריקה</string>
+    <string name="empty_list_body">הקלידו למטה, למשל \"2 חלב\" או \"1.5 קילו עגבניות\", או הקישו על הצעה. אפשר להדביק רשימה שלמה בבת אחת.</string>
+    <string name="quick_add_hint">הוספת פריט… למשל 2 חלב</string>
+    <string name="clear">ניקוי</string>
+    <string name="add">הוספה</string>
+    <string name="added_by">נוסף ע״י %1$s</string>
+    <string name="invite_text">שיתפתי איתך את רשימת הקניות \"%1$s\" ב-SuperMarkIt. התקינו את האפליקציה והתחברו עם חשבון ה-Google הזה כדי לראות אותה.</string>
+    <string name="send_invite">שליחת הזמנה</string>
+    <string name="share_list">שיתוף רשימה</string>
+    <string name="share_explain">מי שתוסיפו יוכל לערוך את הרשימה ולעקוב אחרי הקניות בזמן אמת.</string>
+    <string name="owner">בעלים</string>
+    <string name="invited">הוזמן</string>
+    <string name="remove">הסרה</string>
+    <string name="invite_by_email">אימייל של חשבון Google</string>
+    <string name="invalid_email">הזינו אימייל תקין</string>
+    <string name="done">סיום</string>
+    <string name="start_session_title">יוצאים לקניות</string>
+    <string name="choose_store">באיזו חנות? הפריטים יסודרו לפי המעברים שלה.</string>
+    <string name="no_store_default_order">ללא חנות מסוימת</string>
+    <string name="start">התחלה</string>
+    <string name="save">שמירה</string>
+
+    <string name="upload_photo">העלאת תמונה</string>
+    <string name="image_url">קישור לתמונה</string>
+    <string name="remove_photo">הסרה</string>
+    <string name="suggested_pictures">תמונות מוצעות מהרשת</string>
+    <string name="search_again">חיפוש מחדש</string>
+    <string name="no_pictures_found">לא נמצאו תמונות.</string>
+    <string name="type">סוג</string>
+    <string name="amount">כמות</string>
+    <string name="use_picture">שימוש בתמונה</string>
+
+    <string name="start_shopping_first">הקישו \"מתחילים לקנות\" כדי לסמן פריטים</string>
+    <string name="default_order">סדר ברירת מחדל</string>
+    <string name="hide_picked_items">הסתרת פריטים שנאספו</string>
+    <string name="change_store">החלפת חנות</string>
+    <string name="back_to_prepare">חזרה להכנה</string>
+    <string name="cancel_session">ביטול הקנייה</string>
+    <string name="cancel_session_confirm">הקנייה תבוטל ולא תירשם.</string>
+    <string name="keep">השאר</string>
+    <string name="go_shopping">מתחילים לקנות</string>
+    <string name="finish_shopping">סיום קניות</string>
+    <string name="search_items">חיפוש פריטים</string>
+    <string name="all_done_title">הכל נאסף!</string>
+    <string name="all_done_body">כל הפריטים נאספו. סיימו את הקנייה כדי לרשום אותה.</string>
+    <string name="no_matches">אין פריטים תואמים</string>
+    <string name="picked_hidden">%1$d פריטים שנאספו מוסתרים · הצג</string>
+    <string name="state_prepare">בהכנה</string>
+    <string name="state_shopping">בקניות</string>
+    <string name="state_finished">הסתיים</string>
+    <string name="prepare_explain">עברו על הרשימה ועל סדר החנות. כל המשתתפים ברשימה כבר יכולים לעקוב.</string>
+    <string name="progress_text">%1$d מתוך %2$d נאספו · %3$d לא נמצאו</string>
+    <string name="started_by">התחיל/ה: %1$s</string>
+    <string name="didnt_find">לא נמצא</string>
+    <string name="finish_explain">רשמו את הקנייה עם הסכום ששולם.</string>
+    <string name="total_price">סכום כולל</string>
+    <string name="remove_picked_from_list">הסרת הפריטים שנאספו מהרשימה</string>
+    <string name="finish_and_log">סיום ורישום</string>
+    <string name="close">סגירה</string>
+
+    <string name="history_of">היסטוריה · %1$s</string>
+    <string name="no_history_title">אין עדיין קניות</string>
+    <string name="no_history_body">קניות שהסתיימו נרשמות כאן עם המחיר.</string>
+    <string name="total_spent">סה״כ הוצאות</string>
+    <plurals name="trips_count">
+        <item quantity="one">קנייה אחת</item>
+        <item quantity="two">%1$d קניות</item>
+        <item quantity="other">%1$d קניות</item>
+    </plurals>
+    <string name="history_counts">%1$d/%2$d נאספו · %3$d לא נמצאו</string>
+
+    <string name="new_store">חנות חדשה</string>
+    <string name="edit_store">עריכת חנות</string>
+    <string name="no_stores_title">אין עדיין חנויות</string>
+    <string name="no_stores_body">הוסיפו את החנויות שבהן אתם קונים וסדרו את המעברים לפי המסלול שלכם.</string>
+    <string name="store_name">שם החנות</string>
+    <string name="store_order_explain">סדרו את הסוגים לפי הסדר שבו הם מופיעים בחנות. הפריטים בקניות יוצגו בסדר הזה.</string>
+    <string name="move_up">הזזה למעלה</string>
+    <string name="move_down">הזזה למטה</string>
+
+    <string name="theme">ערכת נושא</string>
+    <string name="theme_light">בהיר</string>
+    <string name="theme_dark">כהה</string>
+    <string name="theme_system">מערכת</string>
+    <string name="language">שפה</string>
+    <string name="session_settings">קניות</string>
+    <string name="hide_picked_explain">פריטים שנאספו ייעלמו מרשימת הקניות</string>
+    <string name="show_stopwatch">סטופר</string>
+    <string name="show_stopwatch_explain">מציג כמה זמן אתם בקניות</string>
+    <string name="shopping_time">זמן קנייה</string>
+    <string name="google_home">Google Home</string>
+    <string name="voice_list">רשימה לפקודות קוליות</string>
+    <string name="voice_list_explain">פריטים שתוסיפו עם „Hey Google, תוסיף חלב לרשימת הקניות” ייכנסו לרשימה הזו. דורש את גשר Keep (ראו README).</string>
+    <string name="voice_list_off">כבוי</string>
+    <string name="account">חשבון</string>
+    <string name="sign_out">התנתקות</string>
+    <string name="emulator_mode_label">מחובר לאמולטור Firebase המקומי.</string>
+    <!-- Tabs, trips and spending -->
+    <string name="tab_lists">רשימות</string>
+    <string name="tab_trips">קניות</string>
+    <string name="tab_spending">הוצאות</string>
+    <string name="trips_title">קניות קודמות</string>
+    <string name="all_lists">כל הרשימות</string>
+    <string name="payments">תשלומים</string>
+    <string name="analysis">ניתוח</string>
+    <string name="this_month">החודש</string>
+    <string name="all_time">סה״כ</string>
+    <plurals name="unpriced_trips">
+        <item quantity="one">לא נספרה: קנייה אחת ללא מחיר</item>
+        <item quantity="two">לא נספרו: %1$d קניות ללא מחיר</item>
+        <item quantity="other">לא נספרו: %1$d קניות ללא מחיר</item>
+    </plurals>
+    <string name="no_payments_title">אין תשלומים עדיין</string>
+    <string name="no_payments_body">הזינו את הסכום בסיום הקנייה והוא יופיע כאן.</string>
+    <string name="period_3m">3 חודשים</string>
+    <string name="period_6m">6 חודשים</string>
+    <string name="period_12m">12 חודשים</string>
+    <string name="period_all">הכול</string>
+    <string name="paid_trips">קניות ששולמו</string>
+    <string name="avg_per_trip">ממוצע לקנייה</string>
+    <string name="avg_shopping_time">זמן קנייה ממוצע</string>
+    <string name="vs_last_month">%1$s לעומת החודש שעבר</string>
+    <string name="spending_by_month">הוצאות לפי חודש</string>
+    <string name="by_store">לפי חנות</string>
+    <string name="by_list">לפי רשימה</string>
+    <string name="by_shopper">לפי קונה</string>
+    <string name="no_trips_in_period">אין קניות ששולמו בתקופה הזו.</string>
+    <string name="store_no_trips">עוד לא קנו כאן</string>
+    <string name="store_spent">הוצאה: %1$s</string>
+</resources>

@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">SuperMarkIt</string>
+    <string name="signin_tagline">Shared grocery lists and live shopping trips with the people you live with.</string>
+    <string name="signin_google">Sign in with Google</string>
+    <string name="signin_failed">Sign-in failed: %1$s</string>
+    <string name="signin_emulator_note">Local test mode (Firebase emulator): sign in with any test Google account.</string>
+    <string name="signin_test_title">Test Google account</string>
+    <string name="signin_continue">Continue</string>
+    <string name="name">Name</string>
+    <string name="email">Email</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="my_lists">My lists</string>
+    <string name="stores">Stores</string>
+    <string name="settings">Settings</string>
+    <string name="new_list">New list</string>
+    <string name="no_lists_title">No lists yet</string>
+    <string name="no_lists_body">Create a list, add items in seconds and share it with your household.</string>
+    <string name="create_first_list">Create your first list</string>
+    <plurals name="items_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="shopping_now">Shopping now</string>
+    <string-array name="list_name_suggestions">
+        <item>Weekly groceries</item>
+        <item>Supermarket</item>
+        <item>Market</item>
+        <item>Pharmacy</item>
+        <item>Party</item>
+        <item>BBQ</item>
+    </string-array>
+    <string name="default_list_name">Shopping list</string>
+    <string name="pick_icon">Icon</string>
+    <string name="create_and_add_items">Create &amp; add items</string>
+
+    <string name="cat_produce">Fruits &amp; vegetables</string>
+    <string name="cat_dairy">Dairy &amp; eggs</string>
+    <string name="cat_meat">Meat &amp; fish</string>
+    <string name="cat_bakery">Bakery</string>
+    <string name="cat_pantry">Pantry</string>
+    <string name="cat_spices">Spices &amp; sauces</string>
+    <string name="cat_frozen">Frozen</string>
+    <string name="cat_drinks">Drinks</string>
+    <string name="cat_snacks">Snacks &amp; sweets</string>
+    <string name="cat_breakfast">Breakfast &amp; coffee</string>
+    <string name="cat_household">Household</string>
+    <string name="cat_personal">Personal care</string>
+    <string name="cat_baby">Baby</string>
+    <string name="cat_pets">Pets</string>
+    <string name="cat_other">Other</string>
+
+    <string name="unit_unit">units</string>
+    <string name="unit_kg">kg</string>
+    <string name="unit_g">g</string>
+    <string name="unit_l">L</string>
+    <string name="unit_ml">ml</string>
+    <string name="unit_pack">packs</string>
+    <string name="decrease">Decrease</string>
+    <string name="increase">Increase</string>
+
+    <string name="added_items">Added</string>
+    <string name="amount_updated">Amount updated</string>
+    <string name="item_deleted">Deleted</string>
+    <string name="undo">Undo</string>
+    <string name="back">Back</string>
+    <string name="share">Share</string>
+    <string name="history">History</string>
+    <string name="more">More</string>
+    <string name="rename_list">Rename list</string>
+    <string name="duplicate_list">Duplicate list</string>
+    <string name="list_copy_name">%1$s (copy)</string>
+    <string name="manage_stores">Manage stores</string>
+    <string name="delete_list">Delete list</string>
+    <string name="leave_list">Leave list</string>
+    <string name="delete_list_confirm">This deletes the list, its items and its history for everyone.</string>
+    <string name="leave_list_confirm">You will no longer see this list.</string>
+    <string name="delete">Delete</string>
+    <string name="leave">Leave</string>
+    <string name="start_shopping_n">Start shopping (%1$d)</string>
+    <string name="session_in_progress_by">%1$s is shopping now</string>
+    <string name="tap_to_follow">Tap to follow the trip live</string>
+    <string name="empty_list_title">Your list is empty</string>
+    <string name="empty_list_body">Type below, e.g. \"2 milk\" or \"1.5 kg tomatoes\", or tap a suggestion. Paste a whole list to add many at once.</string>
+    <string name="quick_add_hint">Add item… e.g. 2 milk</string>
+    <string name="clear">Clear</string>
+    <string name="add">Add</string>
+    <string name="added_by">Added by %1$s</string>
+    <string name="invite_text">I shared the grocery list \"%1$s\" with you on SuperMarkIt. Install the app and sign in with this Google account to see it.</string>
+    <string name="send_invite">Send invite</string>
+    <string name="share_list">Share list</string>
+    <string name="share_explain">People you add can edit the list and follow shopping trips live.</string>
+    <string name="owner">Owner</string>
+    <string name="invited">Invited</string>
+    <string name="remove">Remove</string>
+    <string name="invite_by_email">Google account email</string>
+    <string name="invalid_email">Enter a valid email</string>
+    <string name="done">Done</string>
+    <string name="start_session_title">Start shopping</string>
+    <string name="choose_store">Which store? Items will be ordered by its aisles.</string>
+    <string name="no_store_default_order">No specific store</string>
+    <string name="start">Start</string>
+    <string name="save">Save</string>
+
+    <string name="upload_photo">Upload photo</string>
+    <string name="image_url">Image URL</string>
+    <string name="remove_photo">Remove</string>
+    <string name="suggested_pictures">Suggested pictures from the web</string>
+    <string name="search_again">Search again</string>
+    <string name="no_pictures_found">No pictures found.</string>
+    <string name="type">Type</string>
+    <string name="amount">Amount</string>
+    <string name="use_picture">Use picture</string>
+
+    <string name="start_shopping_first">Tap \"Go shopping\" to start marking items</string>
+    <string name="default_order">Default order</string>
+    <string name="hide_picked_items">Hide picked items</string>
+    <string name="change_store">Change store</string>
+    <string name="back_to_prepare">Back to preparing</string>
+    <string name="cancel_session">Cancel trip</string>
+    <string name="cancel_session_confirm">The trip will be discarded and not logged.</string>
+    <string name="keep">Keep</string>
+    <string name="go_shopping">Go shopping</string>
+    <string name="finish_shopping">Finish shopping</string>
+    <string name="search_items">Search items</string>
+    <string name="all_done_title">All done!</string>
+    <string name="all_done_body">Everything is picked. Finish the trip to log it.</string>
+    <string name="no_matches">No matching items</string>
+    <string name="picked_hidden">%1$d picked items hidden · Show</string>
+    <string name="state_prepare">Preparing</string>
+    <string name="state_shopping">Shopping</string>
+    <string name="state_finished">Finished</string>
+    <string name="prepare_explain">Review the list and the store order. Everyone sharing this list can already follow along.</string>
+    <string name="progress_text">%1$d of %2$d picked · %3$d not found</string>
+    <string name="started_by">Started by %1$s</string>
+    <string name="didnt_find">Didn\'t find</string>
+    <string name="finish_explain">Log this trip with the total you paid.</string>
+    <string name="total_price">Total price</string>
+    <string name="remove_picked_from_list">Remove picked items from the list</string>
+    <string name="finish_and_log">Finish &amp; log</string>
+    <string name="close">Close</string>
+
+    <string name="history_of">History · %1$s</string>
+    <string name="no_history_title">No trips yet</string>
+    <string name="no_history_body">Finished shopping trips are logged here with their price.</string>
+    <string name="total_spent">Total spent</string>
+    <plurals name="trips_count">
+        <item quantity="one">%1$d trip</item>
+        <item quantity="other">%1$d trips</item>
+    </plurals>
+    <string name="history_counts">%1$d/%2$d picked · %3$d not found</string>
+
+    <string name="new_store">New store</string>
+    <string name="edit_store">Edit store</string>
+    <string name="no_stores_title">No stores yet</string>
+    <string name="no_stores_body">Add the stores you shop at and order the aisles the way you walk them.</string>
+    <string name="store_name">Store name</string>
+    <string name="store_order_explain">Order the types the way you meet them in this store. Shopping trips will list items in this order.</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+
+    <string name="theme">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_system">System</string>
+    <string name="language">Language</string>
+    <string name="session_settings">Shopping trip</string>
+    <string name="hide_picked_explain">Picked items disappear from the trip list</string>
+    <string name="show_stopwatch">Stopwatch</string>
+    <string name="show_stopwatch_explain">Times how long each shopping trip takes</string>
+    <string name="shopping_time">Shopping time</string>
+    <string name="google_home">Google Home</string>
+    <string name="voice_list">Voice list</string>
+    <string name="voice_list_explain">Items you add with “Hey Google, add milk to my shopping list” go to this list. Needs the Keep bridge (see the README).</string>
+    <string name="voice_list_off">Off</string>
+    <string name="account">Account</string>
+    <string name="sign_out">Sign out</string>
+    <string name="emulator_mode_label">Connected to the local Firebase emulator.</string>
+    <!-- Tabs, trips and spending -->
+    <string name="tab_lists">Lists</string>
+    <string name="tab_trips">Trips</string>
+    <string name="tab_spending">Spending</string>
+    <string name="trips_title">Past trips</string>
+    <string name="all_lists">All lists</string>
+    <string name="payments">Payments</string>
+    <string name="analysis">Analysis</string>
+    <string name="this_month">This month</string>
+    <string name="all_time">All time</string>
+    <plurals name="unpriced_trips">
+        <item quantity="one">Not counted: 1 trip with no price entered</item>
+        <item quantity="other">Not counted: %1$d trips with no price entered</item>
+    </plurals>
+    <string name="no_payments_title">No payments yet</string>
+    <string name="no_payments_body">Enter the total when you finish a trip and it shows up here.</string>
+    <string name="period_3m">3 months</string>
+    <string name="period_6m">6 months</string>
+    <string name="period_12m">12 months</string>
+    <string name="period_all">All time</string>
+    <string name="paid_trips">Paid trips</string>
+    <string name="avg_per_trip">Average per trip</string>
+    <string name="avg_shopping_time">Average shopping time</string>
+    <string name="vs_last_month">%1$s vs last month</string>
+    <string name="spending_by_month">Spending by month</string>
+    <string name="by_store">By store</string>
+    <string name="by_list">By list</string>
+    <string name="by_shopper">By shopper</string>
+    <string name="no_trips_in_period">No paid trips in this period.</string>
+    <string name="store_no_trips">No trips here yet</string>
+    <string name="store_spent">%1$s spent</string>
+</resources>
