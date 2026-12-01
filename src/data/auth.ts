@@ -1,5 +1,5 @@
 import {
-  GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut as fbSignOut, type User,
+  getRedirectResult, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut as fbSignOut, type User,
 } from 'firebase/auth'
 import type { AppUser } from '../model'
 import { auth } from './firebase'
@@ -29,3 +29,6 @@ export async function signInWithGoogle() {
 }
 
 export const signOut = () => fbSignOut(auth)
+
+/** Finishes a redirect sign-in started by [signInWithGoogle]; rejects with its error, if any. */
+export const finishRedirectSignIn = () => getRedirectResult(auth)

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { signInWithGoogle } from '../../data/auth'
+import { useEffect, useState } from 'react'
+import { finishRedirectSignIn, signInWithGoogle } from '../../data/auth'
 import { isEmulatorMode } from '../../data/firebase'
 import { useI18n } from '../../i18n'
 
@@ -7,6 +7,11 @@ export function SignInScreen() {
   const { t } = useI18n()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // After a redirect sign-in, show why it failed instead of silently landing back here.
+  useEffect(() => {
+    finishRedirectSignIn().catch(e => setError(t('signin_failed', (e as { code?: string }).code ?? String(e))))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const signIn = async () => {
     setBusy(true)
     setError(null)
