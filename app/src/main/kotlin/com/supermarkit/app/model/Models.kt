@@ -43,6 +43,8 @@ data class GroceryItem(
   val picture: String? = null,
   val addedBy: String = "",
   val createdAt: Long = 0L,
+  /** Kept on the list but not needed this time: hidden while shopping, grayed out in the editor. */
+  val noNeed: Boolean = false,
 )
 
 data class ShoppingList(

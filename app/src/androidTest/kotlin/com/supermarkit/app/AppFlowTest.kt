@@ -43,6 +43,7 @@ import com.supermarkit.app.ui.SuperMarkitRoot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -282,7 +283,7 @@ class AppFlowTest {
     waitTag("google_sign_in")
   }
 
-  @Test fun swipeDeleteNeedsADeliberateSwipeAndCanBeUndone() {
+  @Test fun swipeTogglesNoNeedAndDeleteLivesInTheEditor() {
     val c = InMemoryContainer(auth = InMemoryAuth(alice))
     runBlocking {
       val id = c.repo.createList("Swipe", "🧹")
@@ -292,19 +293,32 @@ class AppFlowTest {
     tag("list_card_Swipe").performClick()
     waitTag("item_Milk")
     val milk = rule.onNodeWithTag("item_Milk")
+    fun noNeed() = runBlocking { itemsOf(c) }.single().noNeed
 
-    // A quick, short flick toward the start bounces back.
+    // A quick, short flick to the left bounces back.
     milk.performTouchInput { swipeLeft(startX = right - 10f, endX = right - 10f - width * 0.25f, durationMillis = 60) }
     rule.waitForIdle()
-    tag("item_Milk").assertIsDisplayed()
-    // The other direction never deletes.
+    assertFalse(noNeed())
+    // Left-to-right does nothing on a needed item.
     milk.performTouchInput { swipeRight(startX = left + 10f, endX = right - 10f, durationMillis = 300) }
     rule.waitForIdle()
-    tag("item_Milk").assertIsDisplayed()
-    assertEquals(1, runBlocking { itemsOf(c) }.size)
+    assertFalse(noNeed())
 
-    // A full swipe deletes, and Undo brings it back.
+    // A full right-to-left swipe marks it "no need"; it stays on the list.
     milk.performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f, durationMillis = 400) }
+    rule.waitUntil(5000) { noNeed() }
+    tag("item_Milk").assertIsDisplayed()
+    // Right-to-left again does nothing; left-to-right makes it needed again.
+    milk.performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f, durationMillis = 400) }
+    rule.waitForIdle()
+    assertTrue(noNeed())
+    milk.performTouchInput { swipeRight(startX = left + 10f, endX = right - 10f, durationMillis = 400) }
+    rule.waitUntil(5000) { !noNeed() }
+
+    // Deleting is done from the item's editor, with Undo.
+    milk.performClick()
+    waitTag("delete_item")
+    tag("delete_item").performClick()
     waitGone("item_Milk")
     rule.onNodeWithText("Undo").performClick()
     waitTag("item_Milk")

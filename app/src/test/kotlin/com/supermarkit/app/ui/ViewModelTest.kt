@@ -174,6 +174,30 @@ class ViewModelTest {
     assertEquals("https://img/h.jpg", added.picture)
   }
 
+  @Test fun noNeedItemsStayOnTheListButAreLeftOutOfTheTrip() = runTest {
+    val listId = c.repo.createList("Household", "🏠")
+    val vm = ListEditorViewModel(c, listId, hebrewUi = false)
+    vm.input.value = "2 milk, bread"
+    vm.submitInput()
+    val milk = vm.items.value.first { it.name == "Milk" }
+    vm.setNoNeed(milk, true)
+    assertTrue(vm.items.value.first { it.name == "Milk" }.noNeed)
+    assertEquals(2, vm.items.value.size)
+
+    val sessionId = vm.startSession(null)
+    val sess = SessionViewModel(c, listId, sessionId)
+    assertEquals(listOf("Bread"), sess.items.value.map { it.name })
+    assertEquals(1, sess.ui.value.progress.total)
+
+    // Adding it again makes it needed, with the newly typed amount.
+    vm.input.value = "3 milk"
+    assertEquals(listOf("Milk"), vm.submitInput().merged)
+    val back = vm.items.value.first { it.name == "Milk" }
+    assertTrue(!back.noNeed)
+    assertEquals(3.0, back.quantity, 0.0)
+    assertEquals(listOf("Bread", "Milk"), sess.items.value.map { it.name }.sorted())
+  }
+
   @Test fun sharingAndLiveSessionBetweenTwoUsers() = runTest {
     // Alice creates and shares the list.
     val listId = c.repo.createList("Shared", "🛒")

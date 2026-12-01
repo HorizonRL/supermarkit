@@ -99,6 +99,8 @@ object ItemResolver {
   }
 
   fun merge(existing: GroceryItem, added: GroceryItem): GroceryItem =
-    if (existing.unit == added.unit) existing.copy(quantity = existing.quantity + added.quantity)
+    // Adding an item that was marked "no need" makes it needed again, with the new amount.
+    if (existing.noNeed) existing.copy(noNeed = false, quantity = added.quantity, unit = added.unit)
+    else if (existing.unit == added.unit) existing.copy(quantity = existing.quantity + added.quantity)
     else existing.copy(quantity = added.quantity, unit = added.unit)
 }

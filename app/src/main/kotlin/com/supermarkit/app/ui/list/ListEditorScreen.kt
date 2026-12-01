@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.RemoveShoppingCart
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.AlertDialog
@@ -82,6 +84,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -91,6 +97,7 @@ import kotlin.math.abs
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -99,6 +106,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -286,17 +294,11 @@ fun ListEditorScreen(
         }
       }
       groups.forEach { group ->
-        stickyHeader(key = "h_${group.category.key}") { CategoryHeader(group.category, group.items.size) }
+        stickyHeader(key = "h_${group.category.key}") { CategoryHeader(group.category, group.items.count { !it.noNeed }) }
         items(group.items, key = { it.id }) { item ->
-          SwipeToDeleteRow(
-            onDelete = {
-              vm.deleteItem(item)
-              scope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                val r = snackbar.showSnackbar("$deletedMsg: ${item.name}", undoLabel, duration = SnackbarDuration.Long)
-                if (r == SnackbarResult.ActionPerformed) vm.restoreItem(item)
-              }
-            },
+          SwipeNeedRow(
+            noNeed = item.noNeed,
+            onToggle = { vm.setNoNeed(item, !item.noNeed) },
           ) {
             EditorItemRow(
               item = item,
@@ -315,7 +317,15 @@ fun ListEditorScreen(
       initial = item,
       onDismiss = { editing = null },
       onSave = { vm.saveItem(it); editing = null },
-      onDelete = { vm.deleteItem(it); editing = null },
+      onDelete = { item ->
+        vm.deleteItem(item)
+        editing = null
+        scope.launch {
+          snackbar.currentSnackbarData?.dismiss()
+          val r = snackbar.showSnackbar("$deletedMsg: ${item.name}", undoLabel, duration = SnackbarDuration.Long)
+          if (r == SnackbarResult.ActionPerformed) vm.restoreItem(item)
+        }
+      },
       searchImages = { vm.searchImages(it) },
     )
   }
@@ -429,22 +439,26 @@ private fun QuickAddBar(
   }
 }
 
-/** How far, as a share of the row's width, the finger must drag before a swipe deletes. */
-private const val DELETE_DRAG_FRACTION = 0.4f
+/** How far, as a share of the row's width, the finger must drag before a swipe counts. */
+private const val SWIPE_DRAG_FRACTION = 0.4f
 
 /**
- * Swipe toward the start (right to left; mirrored in RTL) to delete. To avoid accidents, the swipe
- * works in one direction only and needs a real drag of [DELETE_DRAG_FRACTION] of the row's width.
- * A short, quick flick bounces back instead of deleting.
+ * Swipe right-to-left to mark an item "no need"; on a "no need" item, swipe left-to-right to need it
+ * again. Directions are physical (the same in LTR and RTL layouts). Only the one direction that makes
+ * sense for the item's state is enabled, and it needs a real drag of [SWIPE_DRAG_FRACTION] of the
+ * row's width: a short, quick flick bounces back. Deleting is done from the item's editor sheet.
  */
 @Composable
-private fun SwipeToDeleteRow(onDelete: () -> Unit, content: @Composable () -> Unit) {
-  val state = rememberSwipeToDismissBoxState(positionalThreshold = { it * DELETE_DRAG_FRACTION })
+private fun SwipeNeedRow(noNeed: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+  val state = rememberSwipeToDismissBoxState(positionalThreshold = { it * SWIPE_DRAG_FRACTION })
   val scope = rememberCoroutineScope()
   var width by remember { mutableIntStateOf(0) }
   // Horizontal distance the finger moved in the last gesture, measured on the row itself (which
   // doesn't move), so the fling animation that follows can't inflate it.
   var lastDrag by remember { mutableFloatStateOf(0f) }
+  // Physical right-to-left is "end to start" in LTR but "start to end" in RTL.
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val swipeLeftEnabled = !noNeed
   SwipeToDismissBox(
     state = state,
     modifier = Modifier
@@ -461,22 +475,25 @@ private fun SwipeToDeleteRow(onDelete: () -> Unit, content: @Composable () -> Un
           lastDrag = abs(x - down.position.x)
         }
       },
-    enableDismissFromStartToEnd = false,
+    enableDismissFromEndToStart = swipeLeftEnabled != rtl,
+    enableDismissFromStartToEnd = swipeLeftEnabled == rtl,
     onDismiss = {
       scope.launch {
-        if (width > 0 && lastDrag >= width * DELETE_DRAG_FRACTION) {
-          onDelete()
-          state.snapTo(SwipeToDismissBoxValue.Settled)
-        } else {
-          state.reset()
-        }
+        if (width > 0 && lastDrag >= width * SWIPE_DRAG_FRACTION) onToggle()
+        state.snapTo(SwipeToDismissBoxValue.Settled)
       }
     },
     backgroundContent = {
       Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp),
-        contentAlignment = Alignment.CenterEnd,
-      ) { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.onErrorContainer) }
+        Modifier
+          .fillMaxSize()
+          .background(if (noNeed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+          .padding(horizontal = 24.dp),
+        contentAlignment = if (noNeed) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight,
+      ) {
+        if (noNeed) Icon(Icons.Default.AddShoppingCart, stringResource(R.string.need_again), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        else Icon(Icons.Default.RemoveShoppingCart, stringResource(R.string.no_need), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
     },
   ) { content() }
 }
@@ -489,13 +506,21 @@ private fun EditorItemRow(item: GroceryItem, onClick: () -> Unit, onMinus: () ->
       .background(MaterialTheme.colorScheme.background)
       .clickable(onClick = onClick)
       .padding(horizontal = 16.dp, vertical = 8.dp)
+      .alpha(if (item.noNeed) 0.38f else 1f)
+      .semantics { if (item.noNeed) stateDescription = "no_need" }
       .testTag("item_${item.name}"),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     ItemThumbnail(item.picture, item.category)
     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
       Text(item.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      if (item.addedBy.isNotEmpty()) {
+      if (item.noNeed) {
+        Text(
+          stringResource(R.string.no_need),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      } else if (item.addedBy.isNotEmpty()) {
         Text(
           stringResource(R.string.added_by, item.addedBy),
           style = MaterialTheme.typography.bodySmall,

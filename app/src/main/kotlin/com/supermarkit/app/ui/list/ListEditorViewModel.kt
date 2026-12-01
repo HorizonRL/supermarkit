@@ -114,6 +114,10 @@ class ListEditorViewModel(
 
   fun deleteItem(item: GroceryItem) = viewModelScope.launch { c.repo.deleteItem(listId, item.id) }
 
+  fun setNoNeed(item: GroceryItem, noNeed: Boolean) = viewModelScope.launch {
+    if (item.noNeed != noNeed) c.repo.updateItem(listId, item.copy(noNeed = noNeed))
+  }
+
   fun restoreItem(item: GroceryItem) = viewModelScope.launch { c.repo.addItem(listId, item.copy(id = "")) }
 
   fun rename(name: String, emoji: String) = viewModelScope.launch {

@@ -400,7 +400,7 @@ class FirestoreShoppingRepository(
   private fun itemMap(i: GroceryItem) = mapOf(
     "name" to i.name, "nameLower" to i.name.lowercase(), "category" to i.category.key,
     "quantity" to i.quantity, "unit" to i.unit.key, "picture" to i.picture,
-    "addedBy" to i.addedBy, "createdAt" to i.createdAt,
+    "addedBy" to i.addedBy, "createdAt" to i.createdAt, "noNeed" to i.noNeed,
   )
 
   private fun frequentKey(name: String) =
@@ -434,6 +434,7 @@ class FirestoreShoppingRepository(
       picture = d.getString("picture"),
       addedBy = d.getString("addedBy") ?: "",
       createdAt = d.getLong("createdAt") ?: 0L,
+      noNeed = d.getBoolean("noNeed") ?: false,
     )
 
     fun toSession(listId: String, d: DocumentSnapshot) = ShoppingSession(

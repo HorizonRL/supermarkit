@@ -63,6 +63,8 @@
     <string name="added_items">נוסף</string>
     <string name="amount_updated">הכמות עודכנה</string>
     <string name="item_deleted">נמחק</string>
+    <string name="no_need">לא צריך</string>
+    <string name="need_again">צריך שוב</string>
     <string name="undo">ביטול</string>
     <string name="back">חזרה</string>
     <string name="share">שיתוף</string>

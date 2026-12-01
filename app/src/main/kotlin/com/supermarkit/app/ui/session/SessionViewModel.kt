@@ -40,7 +40,10 @@ class SessionViewModel(
   private val started = SharingStarted.Eagerly
 
   val list: StateFlow<ShoppingList?> = c.repo.observeList(listId).stateIn(viewModelScope, started, null)
-  val items: StateFlow<List<GroceryItem>> = c.repo.observeItems(listId).stateIn(viewModelScope, started, emptyList())
+  /** Only the items needed this time; "no need" items stay on the list but are left out of the trip. */
+  val items: StateFlow<List<GroceryItem>> = c.repo.observeItems(listId)
+    .map { all -> all.filterNot { it.noNeed } }
+    .stateIn(viewModelScope, started, emptyList())
   val session: StateFlow<ShoppingSession?> = c.repo.observeSession(listId, sessionId).stateIn(viewModelScope, started, null)
   val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, started, AppSettings())
   val stores: StateFlow<List<Store>> = c.repo.observeStores().stateIn(viewModelScope, started, emptyList())

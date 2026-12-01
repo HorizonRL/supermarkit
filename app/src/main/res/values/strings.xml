@@ -63,6 +63,8 @@
     <string name="added_items">Added</string>
     <string name="amount_updated">Amount updated</string>
     <string name="item_deleted">Deleted</string>
+    <string name="no_need">No need</string>
+    <string name="need_again">Need again</string>
     <string name="undo">Undo</string>
     <string name="back">Back</string>
     <string name="share">Share</string>
