@@ -177,7 +177,7 @@ export function EmptyState({ emoji, title, body, children }: { emoji: string; ti
 
 export function SwitchRow({ title, subtitle, checked, onChange, testId }: { title: string; subtitle?: string; checked: boolean; onChange: (v: boolean) => void; testId?: string }) {
   return (
-    <button className="switch-row" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} data-testid={testId}>
+    <button type="button" className="switch-row" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} data-testid={testId}>
       <span className="grow">
         <div>{title}</div>
         {subtitle && <div className="muted small">{subtitle}</div>}

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useApp, useFrequent, useItems, useList, useSession } from '../../data/hooks'
+import { updateSettings, useSettings } from '../../data/settings'
 import type { AddResult } from '../../data/repo'
 import { QuickAdd } from '../../domain/quickAdd'
 import { groupForEditing, stepFor } from '../../domain/session'
@@ -11,7 +12,7 @@ import {
   Avatar, CategoryHeader, Dialog, EmptyState, IconButton, ItemThumb, Menu, QtyStepper, TopBar, useSnackbar,
 } from '../components/common'
 import { Icon } from '../components/icons'
-import { NewListSheet } from './Home'
+import { Loading, NewListSheet } from './Home'
 import { ItemEditorSheet } from './ItemEditor'
 import { StartTripDialog, tripPath } from './StartTrip'
 
@@ -32,8 +33,14 @@ export function ListEditorScreen() {
   const [dialog, setDialog] = useState<'share' | 'start' | 'rename' | 'delete' | null>(null)
   const isOwner = list?.ownerId === user.uid
 
-  const groups = useMemo(() => groupForEditing(items), [items])
-  const needed = items.filter(i => !i.noNeed).length
+  const groups = useMemo(() => groupForEditing(items.filter(i => !i.noNeed)), [items])
+  const notNeeded = useMemo(
+    () => items.filter(i => i.noNeed).sort((a, b) => a.name.localeCompare(b.name, lang)),
+    [items, lang],
+  )
+  const needed = items.length - notNeeded.length
+  const settings = useSettings()
+  const [showNotNeeded, setShowNotNeeded] = useState(true)
   const suggestions = useMemo(() => suggestionsFor(input, frequent, items, lang === 'he'), [input, frequent, items, lang])
 
   // Make sure invited members show up by name for everyone.
@@ -67,7 +74,11 @@ export function ListEditorScreen() {
     announce(await repo.addOrMerge(listId, items, [...extra, resolveItem(parsed, frequent, s)]))
   }
 
-  const toggleNoNeed = (item: GroceryItem) => void repo.setNoNeed(listId, item.id, !item.noNeed)
+  const toggleNoNeed = (item: GroceryItem) => {
+    navigator.vibrate?.(12)
+    void repo.setNoNeed(listId, item.id, !item.noNeed)
+    if (!item.noNeed) snack(t('marked_no_need', item.name), { label: t('undo'), run: () => void repo.setNoNeed(listId, item.id, false) })
+  }
 
   const changeQty = (item: GroceryItem, dir: number) => {
     const q = Math.round((item.quantity + dir * stepFor(item.unit)) * 1000) / 1000
@@ -80,7 +91,7 @@ export function ListEditorScreen() {
     snack(`${t('item_deleted')}: ${item.name}`, { label: t('undo'), run: () => void repo.addItem(listId, { ...item, id: '' }) })
   }
 
-  if (!list) return <div className="screen"><TopBar title="" back /></div>
+  if (!list) return <div className="screen"><TopBar title="" back /><Loading /></div>
 
   return (
     <div className="screen">
@@ -113,17 +124,46 @@ export function ListEditorScreen() {
           </button>
         )}
         {items.length === 0 && <EmptyState emoji="📝" title={t('empty_list_title')} body={t('empty_list_body')} />}
-        {items.length > 0 && <div className="hint">{t('swipe_hint')}</div>}
+        {items.length > 0 && !settings.swipeTipSeen && (
+          <div className="tip-card" data-testid="swipe_tip">
+            <span style={{ fontSize: 22 }}>👆</span>
+            <span className="grow">{t('swipe_hint')}</span>
+            <button className="btn text" onClick={() => updateSettings({ swipeTipSeen: true })}>{t('got_it')}</button>
+          </div>
+        )}
+        {items.length > 0 && needed === 0 && (
+          <EmptyState emoji="✨" title={t('all_not_needed_title')} body={t('all_not_needed_body')} />
+        )}
         {groups.map(g => (
           <section key={g.category}>
-            <CategoryHeader category={g.category} count={g.items.filter(i => !i.noNeed).length} />
+            <CategoryHeader category={g.category} count={g.items.length} />
             {g.items.map(item => (
-              <SwipeNeedRow key={item.id} noNeed={item.noNeed} onToggle={() => toggleNoNeed(item)}>
+              <SwipeNeedRow key={item.id} noNeed={false} onToggle={() => toggleNoNeed(item)}>
                 <EditorItemRow item={item} onClick={() => setEditing(item)} onMinus={() => changeQty(item, -1)} onPlus={() => changeQty(item, 1)} />
               </SwipeNeedRow>
             ))}
           </section>
         ))}
+        {notNeeded.length > 0 && (
+          <section data-testid="not_needed_section">
+            <button className="collapse-header" onClick={() => setShowNotNeeded(v => !v)} aria-expanded={showNotNeeded}>
+              <span>💤 {t('no_need_section')} · {notNeeded.length}</span>
+              <Icon name="expand" className={showNotNeeded ? 'rot' : ''} />
+            </button>
+            {showNotNeeded && notNeeded.map(item => (
+              <SwipeNeedRow key={item.id} noNeed onToggle={() => toggleNoNeed(item)}>
+                <div className="row compact dim-soft" role="button" tabIndex={0} onClick={() => setEditing(item)}
+                  onKeyDown={e => e.key === 'Enter' && setEditing(item)} data-testid={`item_${item.name}`} data-no-need="true">
+                  <ItemThumb picture={item.picture} category={item.category} size={40} dim />
+                  <div className="grow"><div className="name">{item.name}</div></div>
+                  <button className="need-btn" onClick={e => { e.stopPropagation(); toggleNoNeed(item) }} data-testid={`need_${item.name}`}>
+                    <Icon name="add" />{t('need')}
+                  </button>
+                </div>
+              </SwipeNeedRow>
+            ))}
+          </section>
+        )}
       </div>
 
       <div className="bottom-bar">

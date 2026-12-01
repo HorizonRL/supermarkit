@@ -7,17 +7,18 @@ The original Android app (Kotlin, Jetpack Compose) is kept in git history at the
 
 ## Features
 - **Fast list building.** The quick-add bar understands `2 milk`, `1.5 kg tomatoes`, `500g cheese` and `חלב 2`. You can paste a whole list (one item per line or comma-separated) to add it in one go. Suggestions come from your own history and from a built-in bilingual catalog, and each item's type is detected automatically. Adding something that's already on the list increases its amount instead of creating a duplicate.
-- **"No need" items.** Swipe an item right-to-left to mark it "no need": it stays on the list, grayed out, and is left out of shopping trips. Swipe left-to-right to need it again. A household can keep one long list and switch items on and off as they run out. Delete an item from its editor (with Undo).
+- **"No need" items.** Swipe an item right-to-left to mark it "no need": it stays on the list, grayed out, and is left out of shopping trips. Swipe left-to-right, or tap **Need** in the "Not needed this time" section, to need it again. A household can keep one long list and switch items on and off as they run out. Delete an item from its editor (with Undo).
 - **Items** have a type, name, amount (with a unit) and a picture: upload a photo (compressed and stored inline), paste an image URL, or pick a web suggestion (Wikimedia Commons and Open Food Facts, no API key needed).
 - **Sharing:** invite people by their Google account email. Members can edit the list. Only the owner can delete it; other members can leave it.
 - **Shopping trips** move through prepare → shopping → finished, and everyone on the list sees them update live.
   - Mark items *picked* or *didn't find*. The progress counts both as done ("7 of 10 done").
-  - **Took less:** record that you took 4 of 5. Finishing with *remove picked items* keeps the missing 1 on the list.
+  - Nothing is ever blocked: tapping an item while still preparing just starts the shopping.
+  - **Took less:** record that you took 4 of 5. The missing 1 stays on the list.
   - **No need** while shopping: drop an item from this trip (and mark it "no need" on its list).
   - **Only what's left:** hide everything already picked or not found.
   - Search by name and filter by type. A store sets the aisle order.
 - **Shop several lists in one trip.** Pick any lists that aren't already being shopped. Their items are merged into one aisle order, each row shows which list it's from, and each list keeps its own history. The total price is recorded once, so spending isn't double-counted.
-- **Finish & log:** record the total price. Per-list history, plus **Trips · Stores · Spending** tabs (payments by month, analysis by period, store, list and shopper).
+- **Finish & log:** record the total price and choose what happens to what you bought: keep it on the list as "not needed" (the default, for a household list), remove it, or leave the list as is. Per-list history, plus **Trips · Stores · Spending** tabs (payments by month, analysis by period, store, list and shopper).
 - **Settings:** theme (light / dark / system), language (English / עברית, full RTL), stopwatch, and the Google Home *voice list*.
 - **Google Home:** "Hey Google, add milk to my shopping list" adds the item through Google Keep. It needs the bridge in [`keep-bridge/`](keep-bridge/README.md).
 

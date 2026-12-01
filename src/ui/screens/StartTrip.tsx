@@ -76,7 +76,7 @@ export function StartTripDialog({ initialListIds, onClose }: { initialListIds: s
             </div>
           </div>
         )}
-        <div>
+        {stores.length > 0 && <div>
           <div className="muted small" style={{ marginBottom: 6 }}>{t('choose_store')}</div>
           <div className="option-list">
             {[null, ...stores].map(s => (
@@ -86,7 +86,7 @@ export function StartTripDialog({ initialListIds, onClose }: { initialListIds: s
               </button>
             ))}
           </div>
-        </div>
+        </div>}
         {error && <div className="error-text">{error}</div>}
       </div>
     </Dialog>

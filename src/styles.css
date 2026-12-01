@@ -284,3 +284,57 @@ textarea.input:focus { padding: 12px 13px; }
 @keyframes up { from { transform: translateY(40px); opacity: .5 } }
 @keyframes pop { from { transform: scale(.95); opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- Polish: clearer hierarchy, bigger targets, tactile feedback ---------- */
+body { font-size: 17px; }
+.topbar { backdrop-filter: saturate(1.4) blur(10px); background: color-mix(in srgb, var(--bg) 88%, transparent); }
+.cat-header { background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); }
+.btn, .chip, .card, .need-btn, .icon-btn, .send, .fab, .choice-list button, .option-list button { transition: transform .08s ease, background-color .15s ease; }
+.btn:active:not(:disabled), .chip:active, .need-btn:active, .send:active:not(:disabled), .fab:active, .choice-list button:active { transform: scale(.97); }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; border-radius: 8px; }
+.btn.accent { background: var(--tertiary-c); color: var(--on-tertiary-c); }
+.btn.tonal { background: var(--primary-c); color: var(--on-primary-c); }
+
+.list-card { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); }
+.list-card-top { display: flex; align-items: center; gap: 14px; cursor: pointer; }
+.list-card .btn { height: 48px; font-size: 16px; }
+.chev { width: 24px; height: 24px; fill: var(--on-surface-v); flex: none; }
+[dir='rtl'] .chev { transform: scaleX(-1); }
+
+.tip-card { margin: 8px 12px; padding: 10px 12px; border-radius: 14px; background: var(--secondary-c); color: var(--on-secondary-c); display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.collapse-header { width: 100%; display: flex; align-items: center; justify-content: space-between; border: 0; background: var(--c-low);
+  padding: 14px 16px; margin-top: 16px; font-weight: 600; font-size: 15px; color: var(--on-surface-v); }
+.collapse-header svg { width: 24px; height: 24px; fill: currentColor; transition: transform .2s; }
+.collapse-header svg.rot { transform: rotate(180deg); }
+.row.compact { min-height: 56px; }
+.row.dim-soft .name { color: var(--on-surface-v); }
+.need-btn { display: inline-flex; align-items: center; gap: 4px; height: 38px; padding: 0 14px 0 10px; border-radius: 19px; border: 0;
+  background: var(--primary-c); color: var(--on-primary-c); font-weight: 600; font-size: 15px; flex: none; }
+.need-btn svg { width: 20px; height: 20px; fill: currentColor; }
+
+/* Trip rows: the whole row is one big target */
+.row[data-state] { min-height: 70px; }
+.row[data-state] .name { font-size: 17px; }
+.check { width: 36px; height: 36px; }
+.check svg { width: 36px; height: 36px; transition: transform .15s; }
+.check.on svg { transform: scale(1.08); }
+.row.picked { background: color-mix(in srgb, var(--primary-c) 22%, var(--bg)); }
+.row[data-state='NOT_FOUND'] { background: color-mix(in srgb, var(--error-c) 30%, var(--bg)); }
+
+.done-card { margin: 12px; padding: 20px; border-radius: var(--radius); text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center;
+  background: var(--primary-c); color: var(--on-primary-c); }
+.done-card .title { font-size: 20px; font-weight: 700; }
+.done-card .muted { color: inherit; opacity: .85; }
+.summary-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.summary-row span { background: var(--c-highest); border-radius: 10px; padding: 6px 10px; font-size: 14px; font-weight: 500; }
+.input.big { height: 56px; font-size: 22px; font-weight: 600; }
+.choice-list { display: flex; flex-direction: column; gap: 8px; }
+.choice-list button { display: flex; gap: 12px; align-items: flex-start; text-align: start; padding: 12px; border-radius: 14px;
+  border: 1px solid var(--outline); background: transparent; }
+.choice-list button.on { border: 2px solid var(--primary); background: color-mix(in srgb, var(--primary-c) 35%, transparent); padding: 11px; }
+.choice-list svg { width: 24px; height: 24px; fill: var(--primary); flex: none; margin-top: 1px; }
+
+.loading { display: grid; place-items: center; padding: 64px 0; }
+.loading span { width: 36px; height: 36px; border-radius: 50%; border: 4px solid var(--c-highest); border-top-color: var(--primary); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg) } }
+.cards { padding-bottom: 110px; }

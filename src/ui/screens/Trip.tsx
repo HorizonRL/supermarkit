@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useApp, useStores, useTrip } from '../../data/hooks'
 import { updateSettings, useSettings } from '../../data/settings'
 import {
-  canMarkItems, canTransition, filterTrip, formatQuantity, groupByStoreOrder, onTap, onToggleNotFound, parsePrice,
+  canMarkItems, canTransition, filterTrip, type FinishMode, type Progress, formatQuantity, groupByStoreOrder, onTap, onToggleNotFound, parsePrice,
   progress, stepFor, type TripItem, tripItems,
 } from '../../domain/session'
 import { useI18n } from '../../i18n'
@@ -58,14 +58,22 @@ export function TripScreen() {
     return <div className="screen"><TopBar back title="" />{entrySession === null && <EmptyState emoji="🛒" title={t('no_matches')} />}</div>
   }
 
-  const blocked = () => snack(t('start_shopping_first'))
   const partOf = (r: TripItem) => ({ listId: r.listId, sessionId: loaded.find(x => x.part.listId === r.listId)!.part.sessionId })
+  /** Marking an item while still preparing simply starts the shopping: nothing is ever blocked. */
+  const ensureShopping = () => {
+    if (canMarkItems(state)) return
+    void repo.setTripState(sessions, 'SHOPPING')
+    snack(t('auto_started'))
+  }
+  const buzz = () => navigator.vibrate?.(12)
   const tap = (r: TripItem) => {
-    if (!canMarkItems(state)) return blocked()
+    ensureShopping()
+    buzz()
     void repo.setItemState(partOf(r), r.item.id, onTap(r.state))
   }
   const notFound = (r: TripItem) => {
-    if (!canMarkItems(state)) return blocked()
+    ensureShopping()
+    buzz()
     void repo.setItemState(partOf(r), r.item.id, onToggleNotFound(r.state))
   }
   const noNeed = (r: TripItem) => {
@@ -87,7 +95,6 @@ export function TripScreen() {
         title={title}
         subtitle={<span data-testid="session_store_name">{lead.storeName ?? t('default_order')}</span>}
         actions={<>
-          <IconButton icon="filter" label={t('left_only')} on={settings.leftOnly} onClick={() => updateSettings({ leftOnly: !settings.leftOnly })} testId="toggle_left_only" />
           {state !== 'FINISHED' && (
             <Menu testId="session_menu" items={[
               { icon: 'store', label: t('change_store'), onClick: () => setDialog('store'), testId: 'change_store' },
@@ -105,7 +112,7 @@ export function TripScreen() {
             <span data-testid="session_state">{t(state === 'PREPARE' ? 'state_prepare' : state === 'SHOPPING' ? 'state_shopping' : 'state_finished')}</span>
             {settings.showStopwatch && (lead.shoppingStartedAt != null || lead.shoppingElapsedMs > 0) && <StopwatchBadge session={lead} />}
           </div>
-          {state === 'PREPARE' ? <div>{t('prepare_explain')}</div> : (
+          {state === 'PREPARE' ? <div>{t('prepare_explain')}</div> : p.total === 0 ? null : (
             <>
               <div className="progress" role="progressbar" aria-valuenow={p.done} aria-valuemax={p.total}><div style={{ width: `${p.fraction * 100}%` }} /></div>
               <div data-testid="progress_text"><b>{t('progress_done', p.done, p.total)}</b> · {t('progress_detail', p.picked, p.notFound)}</div>
@@ -132,11 +139,16 @@ export function TripScreen() {
           </div>
         </div>
 
-        {groups.length === 0 && (
-          p.total > 0 && p.remaining === 0 && !query && cats.size === 0
-            ? <EmptyState emoji="🎉" title={t('all_done_title')} body={t('all_done_body')} />
-            : <EmptyState emoji="🔍" title={t('no_matches')} />
+        {p.total > 0 && p.remaining === 0 && state !== 'FINISHED' && (
+          <div className="done-card" data-testid="all_done">
+            <div style={{ fontSize: 40 }}>🎉</div>
+            <div className="title">{t('all_done_title')}</div>
+            <div className="muted">{t('all_done_body')}</div>
+            <button className="btn block" onClick={() => setDialog('finish')} data-testid="finish_inline">{t('finish_shopping')}</button>
+          </div>
         )}
+        {p.total === 0 && <EmptyState emoji="🛒" title={t('trip_empty_title')} body={t('trip_empty_body')} />}
+        {groups.length === 0 && p.remaining > 0 && <EmptyState emoji="🔍" title={t('no_matches')} />}
         {groups.map(g => (
           <section key={g.category}>
             <CategoryHeader category={g.category} count={g.items.length} />
@@ -169,10 +181,7 @@ export function TripScreen() {
               <Icon name="searchOff" />{t('didnt_find')}
             </button>
             {actionsFor.item.quantity > stepFor(actionsFor.item.unit) / 2 && (
-              <button data-testid="action_took_less" onClick={() => {
-                if (!canMarkItems(state)) { blocked(); setActionsFor(null); return }
-                setTookFor(actionsFor); setActionsFor(null)
-              }}>
+              <button data-testid="action_took_less" onClick={() => { setTookFor(actionsFor); setActionsFor(null) }}>
                 <Icon name="remove" />{t('took_less')}
               </button>
             )}
@@ -185,16 +194,19 @@ export function TripScreen() {
       {tookFor && (
         <TookLessDialog row={tookFor} unitLabel={unit(tookFor.item.unit)} onClose={() => setTookFor(null)} onSave={q => {
           const full = q >= tookFor.item.quantity
+          ensureShopping()
           void repo.setItemState(partOf(tookFor), tookFor.item.id, 'PICKED', full ? null : q)
           setTookFor(null)
         }} />
       )}
       {dialog === 'finish' && (
-        <FinishDialog multi={multi} onClose={() => setDialog(null)} onConfirm={async (price, removePicked) => {
+        <FinishDialog multi={multi} progress={p} onClose={() => setDialog(null)} onConfirm={async (price, mode) => {
           setDialog(null)
           leaving.current = true
-          await repo.finishTrip(loaded.map(x => ({ session: x.session!, rows: rows.filter(r => r.listId === x.part.listId) })), price, removePicked)
-          nav(`/list/${loaded[0].part.listId}/history`, { replace: true })
+          updateSettings({ finishMode: mode })
+          await repo.finishTrip(loaded.map(x => ({ session: x.session!, rows: rows.filter(r => r.listId === x.part.listId) })), price, mode)
+          snack(t('trip_saved'))
+          nav(`/list/${loaded[0].part.listId}`, { replace: true })
         }} />
       )}
       {dialog === 'store' && (
@@ -270,25 +282,43 @@ function TookLessDialog({ row, unitLabel, onClose, onSave }: { row: TripItem; un
   )
 }
 
-function FinishDialog({ multi, onClose, onConfirm }: { multi: boolean; onClose: () => void; onConfirm: (price: number | null, removePicked: boolean) => void }) {
+function FinishDialog({ multi, progress: p, onClose, onConfirm }: {
+  multi: boolean; progress: Progress; onClose: () => void; onConfirm: (price: number | null, mode: FinishMode) => void
+}) {
   const { t } = useI18n()
+  const { finishMode } = useSettings()
   const [price, setPrice] = useState('')
-  const [remove, setRemove] = useState(false)
+  const [mode, setMode] = useState<FinishMode>(finishMode)
+  const modes: [FinishMode, string, string][] = [
+    ['noNeed', t('fm_no_need'), t('fm_no_need_explain')],
+    ['remove', t('fm_remove'), t('fm_remove_explain')],
+    ['keep', t('fm_keep'), t('fm_keep_explain')],
+  ]
   return (
     <Dialog title={t('finish_shopping')} onClose={onClose} testId="finish_dialog" actions={<>
       <button className="btn text" onClick={onClose}>{t('cancel')}</button>
-      <button className="btn" onClick={() => onConfirm(parsePrice(price), remove)} data-testid="confirm_finish">{t('finish_and_log')}</button>
+      <button className="btn" onClick={() => onConfirm(parsePrice(price), mode)} data-testid="confirm_finish">{t('finish_and_log')}</button>
     </>}>
       <div className="stack">
-        <div className="muted">{multi ? t('finish_explain_multi') : t('finish_explain')}</div>
-        <div className="field">
-          <label htmlFor="price">{t('total_price')}</label>
-          <input id="price" className="input" inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} data-testid="price_field" autoFocus />
+        <div className="summary-row" data-testid="finish_summary">
+          <span>✅ {t('sum_picked', p.picked)}</span><span>🔍 {t('sum_not_found', p.notFound)}</span><span>⭕ {t('sum_left', p.remaining)}</span>
         </div>
-        <label className="row-flex" style={{ cursor: 'pointer' }} data-testid="remove_picked">
-          <input type="checkbox" checked={remove} onChange={e => setRemove(e.target.checked)} style={{ width: 20, height: 20 }} />
-          {t('remove_picked_from_list')}
-        </label>
+        {p.remaining > 0 && <div className="muted small">{t('finish_left_note')}</div>}
+        <div className="field">
+          <label htmlFor="price">{multi ? t('total_price_multi') : t('total_price')}</label>
+          <input id="price" className="input big" inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} placeholder="0.00" data-testid="price_field" />
+        </div>
+        <div className="field">
+          <label>{t('fm_title')}</label>
+          <div className="choice-list" role="radiogroup">
+            {modes.map(([m, title, explain]) => (
+              <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)} data-testid={`fm_${m}`}>
+                <Icon name={mode === m ? 'check' : 'circle'} />
+                <span><div>{title}</div><div className="muted small">{explain}</div></span>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </Dialog>
   )

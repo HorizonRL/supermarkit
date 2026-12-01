@@ -150,6 +150,10 @@ export interface AppSettings {
   showStopwatch: boolean
   /** In a trip, show only what's still left to pick. */
   leftOnly: boolean
+  /** What finishing a trip does to bought items; remembered from the last trip. */
+  finishMode: 'noNeed' | 'remove' | 'keep'
+  /** The one-time tip about swiping items has been dismissed. */
+  swipeTipSeen: boolean
 }
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase()

@@ -178,9 +178,10 @@ describe('trips', () => {
     expect(all.filter(r => r.item.name === 'Milk').map(r => r.key)).toEqual(['L1/a', 'L2/x'])
     expect(progress(all).picked).toBe(3)
   })
-  it('removes picked items and keeps what was only partly taken', () => {
-    expect(finishPlan(rows, false)).toEqual({ deleteIds: [], reduce: [] })
-    expect(finishPlan(rows, true)).toEqual({ deleteIds: ['a'], reduce: [{ id: 'c', quantity: 1 }] })
+  it('handles bought items by finish mode, keeping what was only partly taken', () => {
+    expect(finishPlan(rows, 'keep')).toEqual({ deleteIds: [], noNeedIds: [], reduce: [] })
+    expect(finishPlan(rows, 'remove')).toEqual({ deleteIds: ['a'], noNeedIds: [], reduce: [{ id: 'c', quantity: 1 }] })
+    expect(finishPlan(rows, 'noNeed')).toEqual({ deleteIds: [], noNeedIds: ['a'], reduce: [{ id: 'c', quantity: 1 }] })
   })
   it('cycles item states', () => {
     expect(onTap('NOT_PICKED')).toBe('PICKED')

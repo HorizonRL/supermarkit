@@ -150,7 +150,7 @@ describe('repository', () => {
     const rowsA = tripItems([{ session: sa, items: await itemsOf(a, home) }])
     const rowsB = tripItems([{ session: sb, items: await itemsOf(a, party) }])
     expect(rowsA.map(r => r.item.id)).not.toContain(cola)
-    await a.finishTrip([{ session: sa, rows: rowsA }, { session: sb, rows: rowsB }], 120, true)
+    await a.finishTrip([{ session: sa, rows: rowsA }, { session: sb, rows: rowsB }], 120, 'remove')
 
     const homeItems = await itemsOf(a, home)
     expect(homeItems.find(i => i.id === milk)?.quantity).toBe(1) // 1 still missing

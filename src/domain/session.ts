@@ -143,21 +143,31 @@ export function canTransition(from: SessionState, to: SessionState): boolean {
 /** Items can only be marked while actually shopping. */
 export const canMarkItems = (state: SessionState) => state === 'SHOPPING'
 
-/** What finishing a trip does to one list's items when "remove picked items" is on. */
+/**
+ * What finishing a trip does to the bought items:
+ * - `noNeed`: keep them on the list, marked "no need" until someone needs them again (a household list).
+ * - `remove`: take them off the list.
+ * - `keep`: leave the list as it is.
+ * Partly taken items always stay needed, with the amount still missing. Not-found items stay as they are.
+ */
+export type FinishMode = 'noNeed' | 'remove' | 'keep'
+
 export interface FinishPlan {
   deleteIds: string[]
+  noNeedIds: string[]
   /** Partly picked items stay, with what's still missing. */
   reduce: { id: string; quantity: number }[]
 }
 
-export function finishPlan(rows: TripItem[], removePicked: boolean): FinishPlan {
-  const plan: FinishPlan = { deleteIds: [], reduce: [] }
-  if (!removePicked) return plan
+export function finishPlan(rows: TripItem[], mode: FinishMode): FinishPlan {
+  const plan: FinishPlan = { deleteIds: [], noNeedIds: [], reduce: [] }
+  if (mode === 'keep') return plan
   for (const r of rows) {
     if (r.state !== 'PICKED') continue
     const left = r.pickedQty == null ? 0 : roundQty(r.item.quantity - r.pickedQty)
     if (left > 0) plan.reduce.push({ id: r.item.id, quantity: left })
-    else plan.deleteIds.push(r.item.id)
+    else if (mode === 'remove') plan.deleteIds.push(r.item.id)
+    else plan.noNeedIds.push(r.item.id)
   }
   return plan
 }

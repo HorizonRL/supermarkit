@@ -15,7 +15,7 @@ export function HomeScreen() {
   const nav = useNavigate()
   const lists = useLists()
   const [creating, setCreating] = useState(false)
-  const [startMulti, setStartMulti] = useState(false)
+  const [startFor, setStartFor] = useState<string[] | null>(null)
 
   return (
     <div className="screen">
@@ -26,19 +26,23 @@ export function HomeScreen() {
             <button className="btn" onClick={() => setCreating(true)} data-testid="create_first_list"><Icon name="add" />{t('create_first_list')}</button>
           </EmptyState>
         )}
+        {lists === undefined && <Loading />}
         {lists && lists.length > 0 && (
           <div className="cards">
-            {lists.map(l => <ListCard key={l.id} list={l} onOpen={() => nav(`/list/${l.id}`)} onSession={() => l.activeSessionId && nav(tripPath(l.id, l.activeSessionId))} />)}
+            {lists.map(l => (
+              <ListCard key={l.id} list={l} onOpen={() => nav(`/list/${l.id}`)}
+                onShop={() => (l.activeSessionId ? nav(tripPath(l.id, l.activeSessionId)) : setStartFor([l.id]))} />
+            ))}
+            {lists.length > 1 && (
+              <button className="btn outline block" onClick={() => setStartFor([])} data-testid="shop_several">
+                <Icon name="cart" />{t('shop_several')}
+              </button>
+            )}
           </div>
         )}
       </div>
       {!!lists?.length && (
-        <>
-          {lists.length > 1 && (
-            <button className="fab secondary" onClick={() => setStartMulti(true)} data-testid="shop_several"><Icon name="cart" />{t('shop_several')}</button>
-          )}
-          <button className="fab" onClick={() => setCreating(true)} data-testid="new_list_fab"><Icon name="add" />{t('new_list')}</button>
-        </>
+        <button className="fab" onClick={() => setCreating(true)} data-testid="new_list_fab"><Icon name="add" />{t('new_list')}</button>
       )}
       {creating && (
         <NewListSheet
@@ -50,31 +54,39 @@ export function HomeScreen() {
           }}
         />
       )}
-      {startMulti && <StartTripDialog initialListIds={[]} onClose={() => setStartMulti(false)} />}
+      {startFor && <StartTripDialog initialListIds={startFor} onClose={() => setStartFor(null)} />}
     </div>
   )
 }
 
-function ListCard({ list, onOpen, onSession }: { list: ShoppingList; onOpen: () => void; onSession: () => void }) {
+function ListCard({ list, onOpen, onShop }: { list: ShoppingList; onOpen: () => void; onShop: () => void }) {
   const { plural, t } = useI18n()
+  const shopping = list.activeSessionId != null
   return (
-    <div className="card" role="button" tabIndex={0} onClick={onOpen} onKeyDown={e => e.key === 'Enter' && onOpen()} data-testid={`list_card_${list.name}`} style={{ cursor: 'pointer' }}>
-      <div className="emoji-badge">{list.emoji}</div>
-      <div className="grow">
-        <div className="title">{list.name}</div>
-        <div className="muted">{plural('items_count', list.itemCount)}</div>
-        {list.activeSessionId && (
-          <button className="tag" onClick={e => { e.stopPropagation(); onSession() }} data-testid={`shopping_now_${list.name}`}>🛍️ {t('shopping_now')}</button>
-        )}
-      </div>
-      {list.memberEmails.length > 1 && (
-        <div className="avatars" style={{ paddingInlineStart: 8 }}>
-          {list.memberEmails.slice(0, 3).map(e => <Avatar key={e} name={list.memberNames[e] ?? e} />)}
-          {list.memberEmails.length > 3 && <span className="muted small" style={{ marginInlineStart: 4 }}>+{list.memberEmails.length - 3}</span>}
+    <div className="card list-card" data-testid={`list_card_${list.name}`}>
+      <div className="list-card-top" role="button" tabIndex={0} onClick={onOpen} onKeyDown={e => e.key === 'Enter' && onOpen()}>
+        <div className="emoji-badge">{list.emoji}</div>
+        <div className="grow">
+          <div className="title">{list.name}</div>
+          <div className="muted">{plural('items_count', list.itemCount)}</div>
         </div>
-      )}
+        {list.memberEmails.length > 1 && (
+          <div className="avatars" style={{ paddingInlineStart: 8 }}>
+            {list.memberEmails.slice(0, 3).map(e => <Avatar key={e} name={list.memberNames[e] ?? e} />)}
+            {list.memberEmails.length > 3 && <span className="muted small" style={{ marginInlineStart: 4 }}>+{list.memberEmails.length - 3}</span>}
+          </div>
+        )}
+        <Icon name="chevron" className="chev flip-svg" />
+      </div>
+      <button className={`btn block ${shopping ? 'accent' : 'tonal'}`} onClick={onShop} data-testid={shopping ? `shopping_now_${list.name}` : `shop_${list.name}`}>
+        <Icon name="cart" />{shopping ? t('continue_shopping') : t('go_shopping')}
+      </button>
     </div>
   )
+}
+
+export function Loading() {
+  return <div className="loading" role="progressbar" aria-busy="true"><span /></div>
 }
 
 export function NewListSheet({ onClose, onCreate, initialName = '', initialEmoji = LIST_EMOJIS[0], title }: {

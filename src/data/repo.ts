@@ -5,7 +5,7 @@ import {
 } from 'firebase/firestore'
 import { normalize } from '../domain/catalog'
 import { findDuplicate, mergeItems } from '../domain/suggestions'
-import { finishPlan, progress, stopwatchAfter, type TripItem } from '../domain/session'
+import { type FinishMode, finishPlan, progress, stopwatchAfter, type TripItem } from '../domain/session'
 import {
   type AppUser, DEFAULT_ORDER, type FrequentItem, type GroceryItem, type InboxEntry, type ItemState,
   normalizeEmail, type SessionState, type ShoppingList, type ShoppingSession, type Store, toCategory,
@@ -379,21 +379,21 @@ export class ShoppingRepo {
 
   /**
    * Finishes and logs every part of a trip. The price is recorded once, on the first part, so a
-   * multi-list trip isn't counted twice. With [removePicked], picked items leave their lists and
-   * partly picked ones stay with the amount still missing.
+   * multi-list trip isn't counted twice. [mode] says what happens to the bought items (see [FinishMode]).
    */
-  async finishTrip(parts: { session: ShoppingSession; rows: TripItem[] }[], price: number | null, removePicked: boolean) {
+  async finishTrip(parts: { session: ShoppingSession; rows: TripItem[] }[], price: number | null, mode: FinishMode) {
     const t = this.now()
     const timer = this.stopwatchFields(parts[0]?.session, 'FINISHED')
     const batch = writeBatch(this.db)
     parts.forEach(({ session, rows }, i) => {
       const p = progress(rows)
-      const plan = finishPlan(rows, removePicked)
+      const plan = finishPlan(rows, mode)
       batch.update(this.sessionRef({ listId: session.listId, sessionId: session.id }), {
         state: 'FINISHED', price: i === 0 ? price : null, finishedAt: t,
         pickedCount: p.picked, notFoundCount: p.notFound, totalCount: p.total, ...timer,
       })
       plan.deleteIds.forEach(id => batch.delete(doc(this.items(session.listId), id)))
+      plan.noNeedIds.forEach(id => batch.update(doc(this.items(session.listId), id), { noNeed: true }))
       plan.reduce.forEach(r => batch.update(doc(this.items(session.listId), r.id), { quantity: r.quantity }))
       batch.update(this.listRef(session.listId), {
         activeSessionId: null, updatedAt: t, itemCount: increment(-plan.deleteIds.length),
