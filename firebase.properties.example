@@ -1,8 +1,0 @@
-# Copy to firebase.properties to use a real Firebase project instead of the local emulator.
-projectId=your-project-id
-appId=1:1234567890:android:abcdef123456
-apiKey=AIza...
-# OAuth "Web client" ID from Google Cloud console (used by Google Sign-In / Credential Manager)
-webClientId=1234567890-xxxx.apps.googleusercontent.com
-useEmulator=false
-# emulatorHost=10.0.2.2

@@ -1,57 +1,59 @@
 # SuperMarkIt
 
-A grocery-shopping app for Android: shared lists, live shopping trips, and store-ordered aisles.
-It's built with Kotlin, Jetpack Compose (Material 3) and Navigation 3. Firebase Auth (Google sign-in) and Cloud Firestore handle real-time sync.
+A grocery-shopping web app: shared lists, live shopping trips, and store-ordered aisles.
+It's a React + TypeScript progressive web app (installable on a phone's home screen, works offline), with Firebase Auth (Google sign-in) and Cloud Firestore for real-time sync. It's hosted on GitHub Pages.
+
+The original Android app (Kotlin, Jetpack Compose) is kept in git history at the `android-v1.1.3` tag. Both use the same Firestore data.
 
 ## Features
-- **Fast list building.** The quick-add bar understands `2 milk`, `1.5 kg tomatoes`, `500g cheese` and `חלב 2`. You can paste a whole list (one item per line or comma-separated) to add it in one go. Suggestions come from your own history (remembering the type, unit and picture you used before) and from a built-in bilingual catalog. Each item's type is detected automatically. Adding something that's already on the list increases its amount instead of creating a duplicate.
-- **Items** have a type, name, amount (with a unit) and a picture. You can upload a photo (it's compressed and stored inline), paste an image URL, or pick from automatic web suggestions (Wikimedia Commons and Open Food Facts, no API key needed).
+- **Fast list building.** The quick-add bar understands `2 milk`, `1.5 kg tomatoes`, `500g cheese` and `חלב 2`. You can paste a whole list (one item per line or comma-separated) to add it in one go. Suggestions come from your own history and from a built-in bilingual catalog, and each item's type is detected automatically. Adding something that's already on the list increases its amount instead of creating a duplicate.
+- **"No need" items.** Swipe an item right-to-left to mark it "no need": it stays on the list, grayed out, and is left out of shopping trips. Swipe left-to-right to need it again. A household can keep one long list and switch items on and off as they run out. Delete an item from its editor (with Undo).
+- **Items** have a type, name, amount (with a unit) and a picture: upload a photo (compressed and stored inline), paste an image URL, or pick a web suggestion (Wikimedia Commons and Open Food Facts, no API key needed).
 - **Sharing:** invite people by their Google account email. Members can edit the list. Only the owner can delete it; other members can leave it.
-- **Shopping trips** (sessions) move through three states: prepare → shopping → finished. Items can be *not picked*, *picked* or *didn't find*. Everyone on the list sees the trip update live.
-- **Stores** set the order of grocery types (aisle order), and a trip lists its items in that order.
-- **Trip tools:** search by name, filter by type, and hide picked items.
-- **Finish & log:** record the total price. A per-list history shows each trip and the total spent.
-- **Bottom tabs: Lists · Trips · Stores · Spending.**
-  - **Trips:** every past trip from all your lists, newest first, filterable by list.
-  - **Stores:** your stores, with the number of trips and the amount spent at each.
-  - **Spending → Payments:** every paid trip grouped by month, with month totals, this month and all time.
-  - **Spending → Analysis:** pick 3 / 6 / 12 months or all time to see total spent, change against last month, paid trips, average per trip, average shopping time, a monthly bar chart (tap a bar for details), and breakdowns by store, list and shopper.
-- **Settings:** theme (light / dark / system), language (English / עברית, full RTL), *hide picked items*, the trip *stopwatch*, and the Google Home *voice list*.
-- **Duplicate list:** copy a list and its items into a new private list.
-- **Shopping stopwatch:** runs while you're shopping, is shared live, and is logged in the history.
-- **Google Home:** "Hey Google, add milk to my shopping list" adds the item to SuperMarkIt through Google Keep. It needs the bridge in [`keep-bridge/`](keep-bridge/README.md).
+- **Shopping trips** move through prepare → shopping → finished, and everyone on the list sees them update live.
+  - Mark items *picked* or *didn't find*. The progress counts both as done ("7 of 10 done").
+  - **Took less:** record that you took 4 of 5. Finishing with *remove picked items* keeps the missing 1 on the list.
+  - **No need** while shopping: drop an item from this trip (and mark it "no need" on its list).
+  - **Only what's left:** hide everything already picked or not found.
+  - Search by name and filter by type. A store sets the aisle order.
+- **Shop several lists in one trip.** Pick any lists that aren't already being shopped. Their items are merged into one aisle order, each row shows which list it's from, and each list keeps its own history. The total price is recorded once, so spending isn't double-counted.
+- **Finish & log:** record the total price. Per-list history, plus **Trips · Stores · Spending** tabs (payments by month, analysis by period, store, list and shopper).
+- **Settings:** theme (light / dark / system), language (English / עברית, full RTL), stopwatch, and the Google Home *voice list*.
+- **Google Home:** "Hey Google, add milk to my shopping list" adds the item through Google Keep. It needs the bridge in [`keep-bridge/`](keep-bridge/README.md).
 
-## Run locally (Firebase Emulator Suite, the default)
+## Run locally (Firebase Emulator Suite)
+With no Firebase config set, the app talks to the local emulators, and "Sign in with Google" offers test accounts.
 ```bash
-firebase emulators:start --only auth,firestore --project demo-supermarkit
+npm install
+npm run emulators      # auth + firestore, in one terminal
+npm run dev            # http://localhost:5173, in another
 ```
-```bash
-./gradlew :app:installDebug
-```
-The Android emulator reaches the host at `10.0.2.2`. In emulator mode, "Sign in with Google" asks for any test name and email. The Firebase Auth emulator accepts those as Google accounts.
 
 ## Tests
 ```bash
-./gradlew :app:testDebugUnitTest
+npm test               # domain logic: parsing, catalog, suggestions, trips, spending
+npm run test:emulator  # security rules + Firestore repository, against the emulator (needs Java)
 ```
-```bash
-./gradlew :app:connectedDebugAndroidTest
-```
-- JVM unit tests (63): parsing, catalog and type detection, suggestions, session logic, view models (including a two-user sharing and live-trip scenario), and image-search response parsing.
-- Instrumented tests (9): Compose UI flows (swipe-to-delete guards and undo, sign in → create list → quick add → edit item and picture → trip → filter, search and hide → finish with price → history), stores and sharing with live updates from a second user, settings, and launching the real `MainActivity`. A Firestore integration test runs against the emulator with three users and covers the security rules, real-time propagation, history, leaving a list and deleting it. It needs the emulators running.
 
 ## Use a real Firebase project
-1. Create a Firebase project and add an Android app with package name `com.supermarkit.app`. Register your debug and release SHA-1 fingerprints.
-2. Enable **Authentication → Google**, and create a **Firestore** database.
-3. Deploy the rules:
+1. Create a Firebase project and add a **Web app**.
+2. Enable **Authentication → Google**, and add your site's domain (e.g. `<user>.github.io`) under **Authentication → Settings → Authorized domains**.
+3. Create a **Firestore** database and deploy the rules:
    ```bash
    firebase deploy --only firestore:rules --project <id>
    ```
-4. Copy `firebase.properties.example` to `firebase.properties` and fill in `projectId`, `appId`, `apiKey`, and `webClientId` (the OAuth *Web client* ID). Set `useEmulator=false`.
+4. Copy `.env.example` to `.env.local` and fill in the web app's config.
+5. In Google Cloud console, restrict the browser API key to your site's domain.
+
+The web config is not a secret — Firebase web apps ship it to every browser. Access control is enforced by `firestore.rules`.
+
+## Deploy (GitHub Pages)
+`.github/workflows/deploy.yml` runs the tests and deploys `main` to GitHub Pages. Set the repository variables `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` and `VITE_FIREBASE_APP_ID`, and set **Settings → Pages → Source** to *GitHub Actions*.
 
 ## Layout
-- `model/`: data types
-- `domain/`: pure logic (quick-add parser, catalog, suggestions, session rules, spending analysis)
-- `data/`: repository interfaces, the Firestore implementation, an in-memory implementation (used by tests), settings, and image search
-- `ui/`: Compose screens: sign-in, main tabs, home, list editor and item sheet, session and history, trips, stores, spending, settings
-- `firestore.rules`: access control. Only members of a list can read or write it, its items and its trips. Stores and history are private to each user.
+- `src/model.ts`: data types
+- `src/domain/`: pure logic (quick-add parser, catalog, suggestions, trip rules, spending analysis)
+- `src/data/`: Firebase setup, the Firestore repository, React hooks, settings, picture search, voice inbox
+- `src/ui/`: components and screens
+- `firestore.rules`: access control. Only verified members of a list can read or write it, its items and its trips; ownership can't be changed. Stores and history are private to each user.
+- `keep-bridge/`: the Google Keep → SuperMarkIt bridge (Python)

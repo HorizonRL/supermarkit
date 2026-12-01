@@ -1,0 +1,31 @@
+import {
+  GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut as fbSignOut, type User,
+} from 'firebase/auth'
+import type { AppUser } from '../model'
+import { auth } from './firebase'
+
+export function toAppUser(u: User): AppUser {
+  const email = u.email ?? u.providerData.find(p => p.email)?.email ?? ''
+  const name = u.displayName?.trim() || u.providerData.find(p => p.displayName?.trim())?.displayName || email.split('@')[0]
+  return { uid: u.uid, email, displayName: name, photoUrl: u.photoURL }
+}
+
+export function watchUser(cb: (u: AppUser | null) => void) {
+  return onAuthStateChanged(auth, u => cb(u ? toAppUser(u) : null))
+}
+
+export async function signInWithGoogle() {
+  const provider = new GoogleAuthProvider()
+  provider.setCustomParameters({ prompt: 'select_account' })
+  try {
+    await signInWithPopup(auth, provider)
+  } catch (e) {
+    // Popups are often blocked in installed (home screen) apps; fall back to a full-page redirect.
+    const code = (e as { code?: string }).code
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      await signInWithRedirect(auth, provider)
+    } else throw e
+  }
+}
+
+export const signOut = () => fbSignOut(auth)

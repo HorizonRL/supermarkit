@@ -1,8 +1,11 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null && request.auth.token.email != null; }
-    function myEmail() { return request.auth.token.email; }
+    // Google accounts come with a verified email; never trust an unverified one for membership.
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null && request.auth.token.email_verified == true;
+    }
+    function myEmail() { return request.auth.token.email.lower(); }
     function listDoc(listId) { return get(/databases/$(database)/documents/lists/$(listId)); }
     function isMember(listId) { return signedIn() && myEmail() in listDoc(listId).data.memberEmails; }
 
@@ -13,18 +16,20 @@ service cloud.firestore {
 
     // Which list voice items go to; read by the Keep bridge (admin) by email.
     match /voiceSettings/{email} {
-      allow read, write: if signedIn() && myEmail().lower() == email;
+      allow read, write: if signedIn() && myEmail() == email;
     }
 
     match /lists/{listId} {
       allow read: if signedIn() && myEmail() in resource.data.memberEmails;
       allow create: if signedIn()
         && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerEmail == myEmail()
         && myEmail() in request.resource.data.memberEmails;
-      // Members may edit; the owner can never be removed and ownership can't change.
+      // Members may edit; ownership can't change and the owner can never be removed.
       allow update: if signedIn() && myEmail() in resource.data.memberEmails
         && request.resource.data.ownerId == resource.data.ownerId
-        && (resource.data.ownerEmail in request.resource.data.memberEmails);
+        && request.resource.data.ownerEmail == resource.data.ownerEmail
+        && resource.data.ownerEmail in request.resource.data.memberEmails;
       allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
 
       match /items/{itemId} {

@@ -1,0 +1,200 @@
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { safePicture } from '../../data/images'
+import { formatStopwatch, shoppingElapsedMs, stepFor } from '../../domain/session'
+import { useNow } from '../../data/hooks'
+import { useI18n } from '../../i18n'
+import { type Category, categoryEmoji, type QtyUnit, type ShoppingSession } from '../../model'
+import { Icon, type IconName } from './icons'
+
+export function IconButton(props: {
+  icon: IconName; label: string; onClick?: () => void; on?: boolean; flip?: boolean; testId?: string; disabled?: boolean
+}) {
+  return (
+    <button
+      type="button" className={`icon-btn${props.on ? ' on' : ''}${props.flip ? ' flip' : ''}`}
+      aria-label={props.label} title={props.label} onClick={props.onClick} data-testid={props.testId}
+      disabled={props.disabled} aria-pressed={props.on}
+    >
+      <Icon name={props.icon} />
+    </button>
+  )
+}
+
+export function TopBar(props: { title: ReactNode; subtitle?: ReactNode; back?: boolean | (() => void); actions?: ReactNode }) {
+  const nav = useNavigate()
+  const { t } = useI18n()
+  const onBack = typeof props.back === 'function' ? props.back : () => (history.length > 1 ? nav(-1) : nav('/'))
+  return (
+    <header className="topbar">
+      {props.back && <IconButton icon="back" label={t('back')} flip onClick={onBack} testId="back" />}
+      <div className="titles" style={props.back ? undefined : { paddingInlineStart: 12 }}>
+        <h1>{props.title}</h1>
+        {props.subtitle && <div className="sub">{props.subtitle}</div>}
+      </div>
+      {props.actions}
+    </header>
+  )
+}
+
+/** A dropdown menu anchored to the top bar's end. */
+export function Menu({ items, testId }: { items: (false | { icon?: IconName; label: string; onClick: () => void; testId?: string; danger?: boolean })[]; testId?: string }) {
+  const [open, setOpen] = useState(false)
+  const { t } = useI18n()
+  return (
+    <>
+      <IconButton icon="more" label={t('more')} onClick={() => setOpen(true)} testId={testId} />
+      {open && (
+        <>
+          <div className="menu-catcher" onClick={() => setOpen(false)} />
+          <div className="menu" role="menu">
+            {items.filter(Boolean).map(i => i && (
+              <button key={i.label} role="menuitem" data-testid={i.testId} onClick={() => { setOpen(false); i.onClick() }}>
+                {i.icon && <Icon name={i.icon} />}
+                <span style={i.danger ? { color: 'var(--error)' } : undefined}>{i.label}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+function useEscape(onClose: () => void) {
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    addEventListener('keydown', h)
+    return () => removeEventListener('keydown', h)
+  }, [onClose])
+}
+
+export function Sheet({ onClose, children, label }: { onClose: () => void; children: ReactNode; label?: string }) {
+  useEscape(onClose)
+  return (
+    <div className="scrim" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={label}>{children}</div>
+    </div>
+  )
+}
+
+export function Dialog(props: { title: ReactNode; onClose: () => void; children?: ReactNode; actions: ReactNode; testId?: string }) {
+  useEscape(props.onClose)
+  return (
+    <div className="scrim center" onClick={e => { if (e.target === e.currentTarget) props.onClose() }}>
+      <div className="dialog" role="dialog" aria-modal="true" data-testid={props.testId}>
+        <h2>{props.title}</h2>
+        {props.children}
+        <div className="actions">{props.actions}</div>
+      </div>
+    </div>
+  )
+}
+
+// ---------- Snackbar ----------
+interface Snack { msg: string; action?: { label: string; run: () => void }; id: number }
+const SnackContext = createContext<(msg: string, action?: Snack['action']) => void>(() => {})
+export const useSnackbar = () => useContext(SnackContext)
+
+export function SnackbarHost({ children }: { children: ReactNode }) {
+  const [snack, setSnack] = useState<Snack | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>()
+  const show = useCallback((msg: string, action?: Snack['action']) => {
+    clearTimeout(timer.current)
+    const s = { msg, action, id: Date.now() }
+    setSnack(s)
+    timer.current = setTimeout(() => setSnack(c => (c?.id === s.id ? null : c)), action ? 6000 : 3000)
+  }, [])
+  return (
+    <SnackContext.Provider value={show}>
+      {children}
+      {snack && (
+        <div className="snackbar" role="status" aria-live="polite">
+          <span className="msg">{snack.msg}</span>
+          {snack.action && (
+            <button data-testid="snack_action" onClick={() => { snack.action!.run(); setSnack(null) }}>{snack.action.label}</button>
+          )}
+        </div>
+      )}
+    </SnackContext.Provider>
+  )
+}
+
+// ---------- Small pieces ----------
+export function ItemThumb({ picture, category, size = 48, dim }: { picture: string | null; category: Category; size?: number; dim?: boolean }) {
+  const src = safePicture(picture)
+  const [broken, setBroken] = useState(false)
+  return (
+    <div className="thumb" style={{ width: size, height: size, fontSize: size * 0.45, opacity: dim ? 0.5 : 1 }}>
+      {src && !broken ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} /> : categoryEmoji(category)}
+    </div>
+  )
+}
+
+export function QtyStepper(props: { quantity: number; unit: QtyUnit; onMinus: () => void; onPlus: () => void; testPrefix?: string }) {
+  const { t, amount } = useI18n()
+  return (
+    <div className="stepper" onClick={e => e.stopPropagation()}>
+      <IconButton icon="remove" label={t('decrease')} onClick={props.onMinus} disabled={props.quantity - stepFor(props.unit) <= 0} testId={`${props.testPrefix}minus`} />
+      <span className="val" data-testid={`${props.testPrefix}qty`}>{amount(props.quantity, props.unit)}</span>
+      <IconButton icon="add" label={t('increase')} onClick={props.onPlus} testId={`${props.testPrefix}plus`} />
+    </div>
+  )
+}
+
+export function CategoryHeader({ category, count }: { category: Category; count: number }) {
+  const { category: label } = useI18n()
+  return (
+    <div className="cat-header">
+      <span>{categoryEmoji(category)}</span>
+      <span>{label(category)}</span>
+      <span className="count">· {count}</span>
+    </div>
+  )
+}
+
+const AVATAR_COLORS = ['#1b6b3a', '#b45309', '#1d4ed8', '#7c3aed', '#be185d', '#0f766e', '#4d7c0f', '#9a3412']
+export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
+  let h = 0
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) | 0
+  return (
+    <span className="avatar" title={name} style={{ background: AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length], width: size, height: size, fontSize: size * 0.45 }}>
+      {(name.trim()[0] ?? '?').toUpperCase()}
+    </span>
+  )
+}
+
+export function EmptyState({ emoji, title, body, children }: { emoji: string; title: string; body?: string; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      <div className="big">{emoji}</div>
+      <h3>{title}</h3>
+      {body && <div className="muted">{body}</div>}
+      {children}
+    </div>
+  )
+}
+
+export function SwitchRow({ title, subtitle, checked, onChange, testId }: { title: string; subtitle?: string; checked: boolean; onChange: (v: boolean) => void; testId?: string }) {
+  return (
+    <button className="switch-row" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} data-testid={testId}>
+      <span className="grow">
+        <div>{title}</div>
+        {subtitle && <div className="muted small">{subtitle}</div>}
+      </span>
+      <span className={`switch${checked ? ' on' : ''}`} />
+    </button>
+  )
+}
+
+/** Live shopping-time readout; ticks every second while the trip is in the shopping state. */
+export function StopwatchBadge({ session }: { session: ShoppingSession }) {
+  const { t } = useI18n()
+  const running = session.shoppingStartedAt != null
+  const now = useNow(running)
+  return (
+    <span className={`stopwatch${running ? ' running' : ''}`} title={t('shopping_time')} data-testid="stopwatch">
+      ⏱ {formatStopwatch(shoppingElapsedMs(session, now))}
+    </span>
+  )
+}

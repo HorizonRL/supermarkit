@@ -1,0 +1,153 @@
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { mergeTripGroups } from '../domain/spending'
+import type {
+  AppUser, FrequentItem, GroceryItem, ShoppingList, ShoppingSession, Store, TripPart, TripRecord,
+} from '../model'
+import type { ShoppingRepo, Unsubscribe } from './repo'
+
+export interface AppContextValue {
+  user: AppUser
+  repo: ShoppingRepo
+}
+
+export const AppContext = createContext<AppContextValue | null>(null)
+
+export function useApp(): AppContextValue {
+  const v = useContext(AppContext)
+  if (!v) throw new Error('No AppContext')
+  return v
+}
+
+/** Subscribes while mounted; `undefined` means still loading. */
+export function useLive<T>(subscribe: ((cb: (v: T) => void) => Unsubscribe) | null, deps: unknown[]): T | undefined {
+  const [value, setValue] = useState<T | undefined>(undefined)
+  useEffect(() => {
+    setValue(undefined)
+    if (!subscribe) return
+    return subscribe(setValue)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+  return value
+}
+
+export function useLists() {
+  const { repo, user } = useApp()
+  return useLive<ShoppingList[]>(cb => repo.watchLists(cb), [repo, user.uid])
+}
+
+export function useList(listId: string) {
+  const { repo } = useApp()
+  return useLive<ShoppingList | null>(cb => repo.watchList(listId, cb), [repo, listId])
+}
+
+export function useItems(listId: string) {
+  const { repo } = useApp()
+  return useLive<GroceryItem[]>(cb => repo.watchItems(listId, cb), [repo, listId])
+}
+
+export function useStores() {
+  const { repo, user } = useApp()
+  return useLive<Store[]>(cb => repo.watchStores(cb), [repo, user.uid])
+}
+
+export function useFrequent() {
+  const { repo, user } = useApp()
+  return useLive<FrequentItem[]>(cb => repo.watchFrequent(cb), [repo, user.uid])
+}
+
+export function useHistory(listId: string) {
+  const { repo } = useApp()
+  return useLive<ShoppingSession[]>(cb => repo.watchHistory(listId, cb), [repo, listId])
+}
+
+export function useSession(part: TripPart | null) {
+  const { repo } = useApp()
+  return useLive<ShoppingSession | null>(part ? cb => repo.watchSession(part, cb) : null, [repo, part?.listId, part?.sessionId])
+}
+
+/** Live state of one list's part of a trip. */
+export interface LiveTripPart {
+  part: TripPart
+  list: ShoppingList | null | undefined
+  session: ShoppingSession | null | undefined
+  items: GroceryItem[] | undefined
+}
+
+/**
+ * Everything about a trip, starting from any one of its parts: the other parts come from the
+ * session's `group`. Parts on lists this user can't open simply never load and are left out.
+ */
+export function useTrip(entry: TripPart) {
+  const { repo } = useApp()
+  const first = useSession(entry)
+  const groupKey = first?.group.map(p => `${p.listId}/${p.sessionId}`).join(',') ?? ''
+  const parts: TripPart[] = useMemo(
+    () => (first && first.group.length > 1 ? first.group : [entry]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [groupKey, entry.listId, entry.sessionId, !!first],
+  )
+  const [state, setState] = useState<Record<string, Partial<Omit<LiveTripPart, 'part'>>>>({})
+
+  useEffect(() => {
+    setState({})
+    const subs: Unsubscribe[] = []
+    for (const p of parts) {
+      const k = `${p.listId}/${p.sessionId}`
+      const patch = (v: Partial<Omit<LiveTripPart, 'part'>>) =>
+        setState(s => ({ ...s, [k]: { ...s[k], ...v } }))
+      subs.push(repo.watchList(p.listId, list => patch({ list })))
+      subs.push(repo.watchSession(p, session => patch({ session })))
+      subs.push(repo.watchItems(p.listId, items => patch({ items })))
+    }
+    return () => subs.forEach(u => u())
+  }, [repo, parts])
+
+  const live: LiveTripPart[] = parts.map(p => {
+    const v = state[`${p.listId}/${p.sessionId}`] ?? {}
+    return { part: p, list: v.list, session: v.session, items: v.items }
+  })
+  return { entrySession: first, parts: live }
+}
+
+/**
+ * Finished trips of every list the user is a member of, newest first, with multi-list trips merged.
+ * Built from the per-list history listeners, so it follows the same security rules.
+ */
+export function useAllTrips(): TripRecord[] | undefined {
+  const { repo } = useApp()
+  const lists = useLists()
+  const key = lists?.map(l => `${l.id}|${l.name}|${l.emoji}`).join(',')
+  const [byList, setByList] = useState<Record<string, ShoppingSession[]>>({})
+
+  useEffect(() => {
+    if (!lists) return
+    setByList({})
+    const subs = lists.map(l => repo.watchHistory(l.id, h => setByList(s => ({ ...s, [l.id]: h }))))
+    return () => subs.forEach(u => u())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repo, key])
+
+  return useMemo(() => {
+    if (!lists) return undefined
+    const records = lists.flatMap(l =>
+      (byList[l.id] ?? []).map(session => ({ session, listId: l.id, listName: l.name, listEmoji: l.emoji })),
+    )
+    return mergeTripGroups(records)
+  }, [lists, byList])
+}
+
+export function useVoiceListId() {
+  const { repo, user } = useApp()
+  return useLive<string | null>(cb => repo.watchVoiceListId(cb), [repo, user.uid])
+}
+
+/** Re-renders every [ms] while [active]; returns the current time. */
+export function useNow(active: boolean, ms = 1000): number {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    if (!active) return
+    const t = setInterval(() => setNow(Date.now()), ms)
+    return () => clearInterval(t)
+  }, [active, ms])
+  return active ? now : Date.now()
+}

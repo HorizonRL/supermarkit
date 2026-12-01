@@ -1,0 +1,185 @@
+import {
+  type Category, CATEGORY_KEYS, DEFAULT_ORDER, type GroceryItem, type ItemState, type QtyUnit, type SessionState,
+  type ShoppingSession,
+} from '../model'
+import { normalize } from './catalog'
+
+export interface CategoryGroup<T> {
+  category: Category
+  items: T[]
+}
+
+/** One row of a trip: an item of one of the trip's lists, with its state in that list's session. */
+export interface TripItem {
+  /** Unique across lists: `${listId}/${itemId}`. */
+  key: string
+  listId: string
+  item: GroceryItem
+  state: ItemState
+  /** Amount actually taken when less than the list asked for; null = all of it. */
+  pickedQty: number | null
+}
+
+export interface Progress {
+  total: number
+  picked: number
+  notFound: number
+  /** Items dealt with: picked or not found. */
+  done: number
+  remaining: number
+  fraction: number
+}
+
+export interface Stopwatch {
+  startedAt: number | null
+  elapsedMs: number
+}
+
+/** Total time spent in the shopping state, including the stretch running now. */
+export function shoppingElapsedMs(s: Pick<ShoppingSession, 'shoppingElapsedMs' | 'shoppingStartedAt'>, now: number): number {
+  return s.shoppingElapsedMs + (s.shoppingStartedAt != null ? Math.max(0, now - s.shoppingStartedAt) : 0)
+}
+
+/** The stopwatch runs only while shopping: it starts on entering SHOPPING and banks the time on leaving it. */
+export function stopwatchAfter(
+  s: Pick<ShoppingSession, 'shoppingElapsedMs' | 'shoppingStartedAt'>,
+  newState: SessionState,
+  now: number,
+): Stopwatch {
+  if (newState === 'SHOPPING') {
+    return s.shoppingStartedAt != null
+      ? { startedAt: s.shoppingStartedAt, elapsedMs: s.shoppingElapsedMs }
+      : { startedAt: now, elapsedMs: s.shoppingElapsedMs }
+  }
+  return { startedAt: null, elapsedMs: shoppingElapsedMs(s, now) }
+}
+
+/** 5:07, 12:00, 1:02:03. */
+export function formatStopwatch(ms: number): string {
+  const total = Math.floor(Math.max(0, ms) / 1000)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const sec = total % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`
+}
+
+/** Groups by type, with types ordered by the store's aisle order (unknown types last), names A-Z. */
+export function groupByStoreOrder<T>(
+  rows: T[],
+  order: string[],
+  itemOf: (row: T) => GroceryItem,
+): CategoryGroup<T>[] {
+  const rank = new Map(order.map((k, i) => [k, i]))
+  const byCat = new Map<Category, T[]>()
+  for (const r of rows) {
+    const c = itemOf(r).category
+    byCat.set(c, [...(byCat.get(c) ?? []), r])
+  }
+  const catRank = (c: Category) => rank.get(c) ?? order.length + CATEGORY_KEYS.indexOf(c)
+  return [...byCat.entries()]
+    .sort(([a], [b]) => catRank(a) - catRank(b) || CATEGORY_KEYS.indexOf(a) - CATEGORY_KEYS.indexOf(b))
+    .map(([category, list]) => ({
+      category,
+      items: [...list].sort((a, b) => itemOf(a).name.toLowerCase().localeCompare(itemOf(b).name.toLowerCase())),
+    }))
+}
+
+/** Default grouping for the list editor (natural type order). */
+export const groupForEditing = (items: GroceryItem[]) => groupByStoreOrder(items, DEFAULT_ORDER, i => i)
+
+/** The rows of a trip: needed items only ("no need" items stay on the list but are left out of trips). */
+export function tripItems(parts: { session: ShoppingSession; items: GroceryItem[] }[]): TripItem[] {
+  return parts.flatMap(({ session, items }) =>
+    items
+      .filter(i => !i.noNeed)
+      .map(item => ({
+        key: `${session.listId}/${item.id}`,
+        listId: session.listId,
+        item,
+        state: session.itemStates[item.id] ?? 'NOT_PICKED',
+        pickedQty: session.pickedQty[item.id] ?? null,
+      })),
+  )
+}
+
+export function filterTrip(rows: TripItem[], query: string, categories: Set<Category>, leftOnly: boolean): TripItem[] {
+  const q = normalize(query)
+  return rows.filter(
+    r =>
+      (!q || normalize(r.item.name).includes(q)) &&
+      (categories.size === 0 || categories.has(r.item.category)) &&
+      (!leftOnly || r.state === 'NOT_PICKED'),
+  )
+}
+
+export function progress(rows: TripItem[]): Progress {
+  let picked = 0
+  let notFound = 0
+  for (const r of rows) {
+    if (r.state === 'PICKED') picked++
+    else if (r.state === 'NOT_FOUND') notFound++
+  }
+  const total = rows.length
+  const done = picked + notFound
+  return { total, picked, notFound, done, remaining: total - done, fraction: total === 0 ? 0 : done / total }
+}
+
+/** Tapping an item: not picked -> picked -> not picked. A "didn't find" item becomes picked. */
+export function onTap(current: ItemState): ItemState {
+  return current === 'PICKED' ? 'NOT_PICKED' : 'PICKED'
+}
+
+export function onToggleNotFound(current: ItemState): ItemState {
+  return current === 'NOT_FOUND' ? 'NOT_PICKED' : 'NOT_FOUND'
+}
+
+export function canTransition(from: SessionState, to: SessionState): boolean {
+  if (from === 'PREPARE') return to === 'SHOPPING'
+  if (from === 'SHOPPING') return to === 'FINISHED' || to === 'PREPARE'
+  return false
+}
+
+/** Items can only be marked while actually shopping. */
+export const canMarkItems = (state: SessionState) => state === 'SHOPPING'
+
+/** What finishing a trip does to one list's items when "remove picked items" is on. */
+export interface FinishPlan {
+  deleteIds: string[]
+  /** Partly picked items stay, with what's still missing. */
+  reduce: { id: string; quantity: number }[]
+}
+
+export function finishPlan(rows: TripItem[], removePicked: boolean): FinishPlan {
+  const plan: FinishPlan = { deleteIds: [], reduce: [] }
+  if (!removePicked) return plan
+  for (const r of rows) {
+    if (r.state !== 'PICKED') continue
+    const left = r.pickedQty == null ? 0 : roundQty(r.item.quantity - r.pickedQty)
+    if (left > 0) plan.reduce.push({ id: r.item.id, quantity: left })
+    else plan.deleteIds.push(r.item.id)
+  }
+  return plan
+}
+
+const roundQty = (q: number) => Math.round(q * 1000) / 1000
+
+export function formatQuantity(q: number): string {
+  if (q % 1 === 0) return String(q)
+  return q.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
+}
+
+/** Step used by the +/- buttons for a unit. */
+export function stepFor(unit: QtyUnit): number {
+  if (unit === 'kg' || unit === 'l') return 0.5
+  if (unit === 'g' || unit === 'ml') return 100
+  return 1
+}
+
+/** Parses a price typed with either '.' or ',' as decimal separator. */
+export function parsePrice(text: string): number | null {
+  const cleaned = text.trim().replace(/[^0-9.,]/g, '').replace(',', '.')
+  if (!cleaned) return null
+  const n = Number(cleaned)
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
