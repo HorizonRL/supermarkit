@@ -19,3 +19,4 @@ local.properties
 firebase.properties
 .claude/
 *.tsbuildinfo
+.firebase/
