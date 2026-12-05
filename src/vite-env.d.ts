@@ -8,4 +8,6 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_ID?: string
   readonly VITE_USE_EMULATOR?: string
   readonly VITE_EMULATOR_HOST?: string
+  /** Where the app is served from, e.g. https://<project>.firebaseapp.com; other hosts forward there. */
+  readonly VITE_CANONICAL_ORIGIN?: string
 }

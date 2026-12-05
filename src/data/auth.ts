@@ -17,6 +17,12 @@ export function watchUser(cb: (u: AppUser | null) => void) {
 export async function signInWithGoogle() {
   const provider = new GoogleAuthProvider()
   provider.setCustomParameters({ prompt: 'select_account' })
+  // Served from the sign-in domain itself, a full-page redirect is first-party and works everywhere
+  // (iPhone Safari and in-app browsers partition storage across sites and break the cross-site flow).
+  if (location.hostname === auth.config.authDomain) {
+    await signInWithRedirect(auth, provider)
+    return
+  }
   try {
     await signInWithPopup(auth, provider)
   } catch (e) {

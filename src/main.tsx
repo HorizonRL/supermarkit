@@ -3,8 +3,21 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import './styles.css'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+/**
+ * The app lives on the same site as Firebase sign-in (see README). Copies served elsewhere, like the
+ * old GitHub Pages address, forward there so sign-in works in every browser, including iPhones.
+ */
+const canonical = import.meta.env.VITE_CANONICAL_ORIGIN
+if (canonical && location.origin !== canonical) {
+  location.replace(`${canonical}/${location.hash}`)
+} else {
+  render()
+}
+
+function render() {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+}

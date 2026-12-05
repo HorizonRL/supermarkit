@@ -30,7 +30,12 @@ export default defineConfig({
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
       },
-      workbox: { navigateFallback: 'index.html', globPatterns: ['**/*.{js,css,html,svg,png}'] },
+      workbox: {
+        navigateFallback: 'index.html',
+        // Firebase's reserved pages (the Google sign-in handler) must always come from the server.
+        navigateFallbackDenylist: [/^\/__\//],
+        globPatterns: ['**/*.{js,css,html,svg,png}'],
+      },
     }),
   ],
   build: {

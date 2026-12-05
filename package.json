@@ -10,7 +10,8 @@
     "typecheck": "tsc -b",
     "test": "vitest run tests/unit",
     "test:emulator": "firebase emulators:exec --only firestore --project demo-supermarkit \"vitest run tests/emulator --testTimeout=30000\"",
-    "emulators": "firebase emulators:start --only auth,firestore --project demo-supermarkit"
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-supermarkit",
+    "deploy:firebase": "node scripts/deploy-firebase.mjs"
   },
   "dependencies": {
     "firebase": "^13.4.0",

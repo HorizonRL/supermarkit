@@ -1,7 +1,7 @@
 # SuperMarkIt
 
 A grocery-shopping web app: shared lists, live shopping trips, and store-ordered aisles.
-It's a React + TypeScript progressive web app (installable on a phone's home screen, works offline), with Firebase Auth (Google sign-in) and Cloud Firestore for real-time sync. It's hosted on GitHub Pages.
+It's a React + TypeScript progressive web app (installable on a phone's home screen, works offline), with Firebase Auth (Google sign-in) and Cloud Firestore for real-time sync. It's hosted on Firebase Hosting at https://supermarkit-b698b.firebaseapp.com (the old GitHub Pages address forwards there).
 
 The original Android app (Kotlin, Jetpack Compose) is kept in git history at the `android-v1.1.3` tag. Both use the same Firestore data.
 
@@ -48,8 +48,14 @@ npm run test:emulator  # security rules + Firestore repository, against the emul
 
 The web config is not a secret — Firebase web apps ship it to every browser. Access control is enforced by `firestore.rules`.
 
-## Deploy (GitHub Pages)
-`.github/workflows/deploy.yml` runs the tests and deploys `main` to GitHub Pages. Set the repository variables `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` and `VITE_FIREBASE_APP_ID`, and set **Settings → Pages → Source** to *GitHub Actions*.
+## Deploy
+The app is served from **Firebase Hosting**, on the same domain as Firebase sign-in (`<project>.firebaseapp.com`). Google sign-in finishes on that domain, and browsers that partition storage across sites (iPhone Safari, in-app browsers) break sign-in when the app runs anywhere else.
+```bash
+npm run deploy:firebase   # needs .env.production.local (see .env.example) and `firebase login`
+```
+Set `VITE_CANONICAL_ORIGIN` to the Hosting URL: copies served elsewhere (the `web.app` domain, GitHub Pages) forward there.
+
+`.github/workflows/deploy.yml` runs the tests on every push and publishes a forwarding copy to GitHub Pages, so the old `horizonrl.github.io/supermarkit` link keeps working.
 
 ## Layout
 - `src/model.ts`: data types
