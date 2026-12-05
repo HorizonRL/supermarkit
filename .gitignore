@@ -20,3 +20,4 @@ firebase.properties
 .claude/
 *.tsbuildinfo
 .firebase/
+public/prices-dev/

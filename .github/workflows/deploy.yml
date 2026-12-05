@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Daily, after the chains publish their price files (they're required to by ~03:00 Israel time).
+  schedule:
+    - cron: '30 3 * * *'
 
 permissions:
   contents: read
@@ -43,6 +46,10 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
           # The app is served from Firebase Hosting (same site as sign-in); this copy forwards there.
           VITE_CANONICAL_ORIGIN: ${{ vars.VITE_CANONICAL_ORIGIN }}
+      # The price index for the app's price comparison, built from the chains' official files.
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python scripts/prices/build_index.py dist/prices --stores 15
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
 

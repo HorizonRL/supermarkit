@@ -12,6 +12,7 @@ import { SnackbarHost } from './ui/components/common'
 import { Icon, type IconName } from './ui/components/icons'
 import { HomeScreen } from './ui/screens/Home'
 import { ListEditorScreen } from './ui/screens/ListEditor'
+import { PricesScreen } from './ui/screens/Prices'
 import { SettingsScreen } from './ui/screens/Settings'
 import { SignInScreen } from './ui/screens/SignIn'
 import { SpendingScreen } from './ui/screens/Spending'
@@ -110,6 +111,7 @@ export function App() {
               <Route path="/stores/:storeId" element={<StoreEditorScreen />} />
               <Route path="/list/:listId" element={<ListEditorScreen />} />
               <Route path="/list/:listId/history" element={<HistoryScreen />} />
+              <Route path="/list/:listId/prices" element={<PricesScreen />} />
               <Route path="/trip/:listId/:sessionId" element={<TripScreen />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

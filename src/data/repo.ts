@@ -75,6 +75,7 @@ export function toItem(d: DocumentSnapshot): GroceryItem {
     addedBy: str(x.addedBy),
     createdAt: num(x.createdAt),
     noNeed: x.noNeed === true,
+    barcode: strOrNull(x.barcode),
   }
 }
 
@@ -116,7 +117,7 @@ export function toSession(listId: string, d: DocumentSnapshot): ShoppingSession 
 
 const itemData = (i: GroceryItem) => ({
   name: i.name, nameLower: i.name.toLowerCase(), category: i.category, quantity: i.quantity, unit: i.unit,
-  picture: i.picture, addedBy: i.addedBy, createdAt: i.createdAt, noNeed: i.noNeed,
+  picture: i.picture, addedBy: i.addedBy, createdAt: i.createdAt, noNeed: i.noNeed, barcode: i.barcode,
 })
 
 const frequentKey = (name: string) => normalize(name).replace(/[/.#[\]$]/g, '_').slice(0, 100)

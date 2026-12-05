@@ -43,11 +43,13 @@ export interface GroceryItem {
   createdAt: number
   /** Kept on the list but not needed this time: hidden while shopping, grayed out in the editor. */
   noNeed: boolean
+  /** The exact product (barcode) chosen for price comparison; null = matched automatically by name. */
+  barcode: string | null
 }
 
 export function newItem(partial: Partial<GroceryItem> & { name: string }): GroceryItem {
   return {
-    id: '', category: 'other', quantity: 1, unit: 'unit', picture: null, addedBy: '', createdAt: 0, noNeed: false,
+    id: '', category: 'other', quantity: 1, unit: 'unit', picture: null, addedBy: '', createdAt: 0, noNeed: false, barcode: null,
     ...partial,
   }
 }

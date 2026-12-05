@@ -103,6 +103,7 @@ export function ListEditorScreen() {
           <IconButton icon="personAdd" label={t('share')} onClick={() => setDialog('share')} testId="share_button" />
           <Menu testId="list_menu" items={[
             { icon: 'history', label: t('history'), onClick: () => nav(`/list/${listId}/history`), testId: 'menu_history' },
+            { icon: 'tag', label: t('compare_prices'), onClick: () => nav(`/list/${listId}/prices`) },
             { icon: 'edit', label: t('rename_list'), onClick: () => setDialog('rename'), testId: 'menu_rename' },
             { icon: 'copy', label: t('duplicate_list'), testId: 'menu_duplicate', onClick: async () => {
               nav(`/list/${await repo.duplicateList(listId, t('list_copy_name', list.name), list.emoji)}`, { replace: true })
@@ -130,6 +131,16 @@ export function ListEditorScreen() {
             <span className="grow">{t('swipe_hint')}</span>
             <button className="btn text" onClick={() => updateSettings({ swipeTipSeen: true })}>{t('got_it')}</button>
           </div>
+        )}
+        {needed > 0 && (
+          <button className="price-cta" onClick={() => nav(`/list/${listId}/prices`)} data-testid="compare_prices">
+            <span style={{ fontSize: 24 }}>💰</span>
+            <span className="grow">
+              <div style={{ fontWeight: 600 }}>{t('compare_prices')}</div>
+              <div className="small">{t('compare_prices_sub')}</div>
+            </span>
+            <Icon name="chevron" className="chev" />
+          </button>
         )}
         {items.length > 0 && needed === 0 && (
           <EmptyState emoji="✨" title={t('all_not_needed_title')} body={t('all_not_needed_body')} />
