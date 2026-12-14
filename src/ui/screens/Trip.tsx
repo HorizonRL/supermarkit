@@ -254,6 +254,7 @@ function TripRow({ row, enabled, listEmoji, onTap, onNotFound, onMore }: {
       </div>
       <IconButton icon="searchOff" label={t('didnt_find')} on={nf} onClick={onNotFound} testId={`notfound_${item.name}`} />
       <IconButton icon="more" label={t('item_actions')} onClick={onMore} testId={`more_${item.name}`} />
+      {item.note.trim() && <div className="trip-note" onClick={onTap} data-testid={`trip_note_${item.name}`}>📝 {item.note.trim()}</div>}
     </div>
   )
 }

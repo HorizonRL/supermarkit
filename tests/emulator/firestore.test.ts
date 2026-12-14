@@ -97,10 +97,10 @@ describe('security rules', () => {
 })
 
 describe('repository', () => {
-  it('marks items "no need" and merges re-added ones back', async () => {
+  it('marks items "no need", merges re-added ones back and keeps their note', async () => {
     const a = repoFor(alice)
     const id = await a.createList('Home', '🏠')
-    const milkId = await a.addItem(id, newItem({ name: 'Milk', quantity: 2 }))
+    const milkId = await a.addItem(id, newItem({ name: 'Milk', quantity: 2, note: '  Tnuva 3%\nthe blue carton  ' }))
     await a.setNoNeed(id, milkId, true)
     let items = await itemsOf(a, id)
     expect(items[0].noNeed).toBe(true)
@@ -108,7 +108,7 @@ describe('repository', () => {
     expect(r.merged).toEqual(['Milk'])
     items = await itemsOf(a, id)
     expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({ noNeed: false, quantity: 3 })
+    expect(items[0]).toMatchObject({ noNeed: false, quantity: 3, note: 'Tnuva 3%\nthe blue carton' })
   })
 
   it('runs a trip over two lists shared with different people', async () => {

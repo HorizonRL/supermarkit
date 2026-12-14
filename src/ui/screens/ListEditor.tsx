@@ -287,8 +287,9 @@ function EditorItemRow({ item, onClick, onMinus, onPlus }: { item: GroceryItem; 
       <ItemThumb picture={item.picture} category={item.category} />
       <div className="grow">
         <div className="name">{item.name}</div>
+        {item.note.trim() && <div className="note-preview" data-testid={`note_${item.name}`}>📝 {item.note.trim().split('\n')[0]}</div>}
         {item.noNeed ? <div className="muted small">{t('no_need')}</div>
-          : item.addedBy ? <div className="muted small">{t('added_by', item.addedBy)}</div> : null}
+          : item.addedBy && !item.note.trim() ? <div className="muted small">{t('added_by', item.addedBy)}</div> : null}
       </div>
       <QtyStepper quantity={item.quantity} unit={item.unit} onMinus={onMinus} onPlus={onPlus} testPrefix={`${item.name}_`} />
     </div>

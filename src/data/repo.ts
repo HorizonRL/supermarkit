@@ -76,6 +76,7 @@ export function toItem(d: DocumentSnapshot): GroceryItem {
     createdAt: num(x.createdAt),
     noNeed: x.noNeed === true,
     barcode: strOrNull(x.barcode),
+    note: str(x.note),
   }
 }
 
@@ -117,15 +118,18 @@ export function toSession(listId: string, d: DocumentSnapshot): ShoppingSession 
 
 const itemData = (i: GroceryItem) => ({
   name: i.name, nameLower: i.name.toLowerCase(), category: i.category, quantity: i.quantity, unit: i.unit,
-  picture: i.picture, addedBy: i.addedBy, createdAt: i.createdAt, noNeed: i.noNeed, barcode: i.barcode,
+  picture: i.picture, addedBy: i.addedBy, createdAt: i.createdAt, noNeed: i.noNeed, barcode: i.barcode, note: i.note.trim().slice(0, NOTE_MAX),
 })
+
+/** Longest note kept on an item. */
+export const NOTE_MAX = 500
 
 const frequentKey = (name: string) => normalize(name).replace(/[/.#[\]$]/g, '_').slice(0, 100)
 
 /**
  * Firestore layout:
  *  lists/{listId}                      name, emoji, ownerId, memberEmails[], memberNames{}, itemCount, activeSessionId
- *  lists/{listId}/items/{itemId}       name, category, quantity, unit, picture, noNeed
+ *  lists/{listId}/items/{itemId}       name, category, quantity, unit, picture, noNeed, barcode, note
  *  lists/{listId}/sessions/{sessionId} state, store, categoryOrder, itemStates{}, pickedQty{}, group[], price...
  *  lists/{listId}/inbox/{entryId}      voice items from the Keep bridge
  *  users/{uid}/stores/{storeId}        name, categoryOrder

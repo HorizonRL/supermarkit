@@ -45,11 +45,13 @@ export interface GroceryItem {
   noNeed: boolean
   /** The exact product (barcode) chosen for price comparison; null = matched automatically by name. */
   barcode: string | null
+  /** Optional free text that helps the shopper pick the right thing ("Tnuva 3%, the blue carton"). */
+  note: string
 }
 
 export function newItem(partial: Partial<GroceryItem> & { name: string }): GroceryItem {
   return {
-    id: '', category: 'other', quantity: 1, unit: 'unit', picture: null, addedBy: '', createdAt: 0, noNeed: false, barcode: null,
+    id: '', category: 'other', quantity: 1, unit: 'unit', picture: null, addedBy: '', createdAt: 0, noNeed: false, barcode: null, note: '',
     ...partial,
   }
 }

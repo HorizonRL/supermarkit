@@ -351,3 +351,12 @@ body { font-size: 17px; }
 .quote .row { min-height: 64px; }
 .quote-detail { padding: 4px 16px 14px; background: var(--c-low); }
 .quote-line { padding: 6px 0; border-bottom: 1px solid var(--c-high); gap: 10px; }
+
+/* ---------- Item notes ---------- */
+.note-preview { font-size: 13px; color: var(--on-surface-v); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trip-note { margin-top: 4px; padding: 6px 8px; border-radius: 8px; font-size: 14px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--secondary-c); color: var(--on-secondary-c); }
+.row[data-state] { flex-wrap: wrap; }
+.row[data-state] .trip-note { flex-basis: 100%; margin: -4px 0 4px; margin-inline-start: 48px; cursor: pointer; }
+.row.picked .trip-note { opacity: .6; }
+textarea#item_note { min-height: 76px; }

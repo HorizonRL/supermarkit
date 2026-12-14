@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { NOTE_MAX } from '../../data/repo'
 import { compressImage, type ImageSuggestion, safePicture, searchImages } from '../../data/images'
 import { findInCatalog } from '../../domain/catalog'
 import { useI18n } from '../../i18n'
@@ -95,6 +96,12 @@ export function ItemEditorSheet({ initial, onClose, onSave, onDelete }: {
               ))}
             </div>
           )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="item_note">{t('item_note')}</label>
+          <textarea id="item_note" className="input" rows={3} maxLength={NOTE_MAX} value={item.note}
+            onChange={e => set({ note: e.target.value })} placeholder={t('item_note_hint')} data-testid="item_note" />
         </div>
 
         <div style={{ margin: '0 -16px' }}>
