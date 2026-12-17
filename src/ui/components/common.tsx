@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { safePicture } from '../../data/images'
 import { formatStopwatch, shoppingElapsedMs, stepFor } from '../../domain/session'
@@ -121,13 +122,42 @@ export function SnackbarHost({ children }: { children: ReactNode }) {
 }
 
 // ---------- Small pieces ----------
-export function ItemThumb({ picture, category, size = 48, dim }: { picture: string | null; category: Category; size?: number; dim?: boolean }) {
+/**
+ * An item's picture, or its type's emoji. With [name], a real picture can be tapped to see it full size
+ * (the tap doesn't reach the row, so it never ticks or opens the item).
+ */
+export function ItemThumb({ picture, category, size = 48, dim, name }: { picture: string | null; category: Category; size?: number; dim?: boolean; name?: string }) {
   const src = safePicture(picture)
   const [broken, setBroken] = useState(false)
+  const [open, setOpen] = useState(false)
+  const { t } = useI18n()
+  const shown = src && !broken
+  const style = { width: size, height: size, fontSize: size * 0.45, opacity: dim ? 0.5 : 1 }
+  const img = shown ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} /> : categoryEmoji(category)
+  if (!shown || name == null) return <div className="thumb" style={style}>{img}</div>
   return (
-    <div className="thumb" style={{ width: size, height: size, fontSize: size * 0.45, opacity: dim ? 0.5 : 1 }}>
-      {src && !broken ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} /> : categoryEmoji(category)}
-    </div>
+    <>
+      <button type="button" className="thumb zoomable" style={style} aria-label={t('view_picture', name)} data-testid={`thumb_${name}`}
+        onClick={e => { e.stopPropagation(); setOpen(true) }} onPointerDown={e => e.stopPropagation()}>
+        {img}
+      </button>
+      {open && <PictureViewer src={src} name={name} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+/** A picture filling the screen; tap anywhere or press Escape to close. */
+export function PictureViewer({ src, name, onClose }: { src: string; name: string; onClose: () => void }) {
+  const { t } = useI18n()
+  useEscape(onClose)
+  return createPortal(
+    <div className="scrim center picture-viewer" role="dialog" aria-modal="true" aria-label={name} data-testid="picture_viewer"
+      onClick={e => { e.stopPropagation(); onClose() }} onPointerDown={e => e.stopPropagation()}>
+      <img src={src} alt={name} referrerPolicy="no-referrer" />
+      <div className="caption">{name}</div>
+      <IconButton icon="close" label={t('close')} onClick={onClose} testId="close_picture" />
+    </div>,
+    document.body,
   )
 }
 
@@ -142,15 +172,37 @@ export function QtyStepper(props: { quantity: number; unit: QtyUnit; onMinus: ()
   )
 }
 
-export function CategoryHeader({ category, count }: { category: Category; count: number }) {
-  const { category: label } = useI18n()
+/** A type's heading. With [onToggle] it folds the section: tap to hide or show its items. */
+export function CategoryHeader({ category, count, folded, onToggle }: { category: Category; count: number; folded?: boolean; onToggle?: () => void }) {
+  const { t, category: label } = useI18n()
+  const body = <>
+    <span>{categoryEmoji(category)}</span>
+    <span>{label(category)}</span>
+    <span className="count">· {count}</span>
+  </>
+  if (!onToggle) return <div className="cat-header">{body}</div>
   return (
-    <div className="cat-header">
-      <span>{categoryEmoji(category)}</span>
-      <span>{label(category)}</span>
-      <span className="count">· {count}</span>
-    </div>
+    <button type="button" className={`cat-header foldable${folded ? ' folded' : ''}`} onClick={onToggle} aria-expanded={!folded}
+      title={t(folded ? 'show_section' : 'hide_section')} data-testid={`fold_${category}`}>
+      {body}
+      <Icon name="expand" className="fold-icon" />
+    </button>
   )
+}
+
+/** Which sections are folded, kept per screen ([key]) for the browser session so they stay folded while you shop. */
+export function useFolded(key: string) {
+  const storageKey = `supermarkit.folded.${key}`
+  const [folded, setFolded] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(sessionStorage.getItem(storageKey) ?? '[]') as string[]) } catch { return new Set() }
+  })
+  const toggle = useCallback((k: string) => setFolded(prev => {
+    const next = new Set(prev)
+    if (next.has(k)) next.delete(k); else next.add(k)
+    try { sessionStorage.setItem(storageKey, JSON.stringify([...next])) } catch { /* private mode: folding still works */ }
+    return next
+  }), [storageKey])
+  return [folded, toggle] as const
 }
 
 const AVATAR_COLORS = ['#1b6b3a', '#b45309', '#1d4ed8', '#7c3aed', '#be185d', '#0f766e', '#4d7c0f', '#9a3412']

@@ -3,13 +3,13 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useApp, useStores, useTrip } from '../../data/hooks'
 import { updateSettings, useSettings } from '../../data/settings'
 import {
-  canMarkItems, canTransition, filterTrip, type FinishMode, type Progress, formatQuantity, groupByStoreOrder, onTap, onToggleNotFound, parsePrice,
+  canMarkItems, canTransition, filterTrip, type FinishMode, type Progress, formatQuantity, groupByStoreOrder, learnItemOrder, onTap, onToggleNotFound, parsePrice,
   progress, stepFor, type TripItem, tripItems,
 } from '../../domain/session'
 import { useI18n } from '../../i18n'
 import { type Category, categoryEmoji, type SessionState, type ShoppingSession, type Store } from '../../model'
 import {
-  CategoryHeader, Dialog, EmptyState, IconButton, ItemThumb, Menu, Sheet, StopwatchBadge, TopBar, useSnackbar,
+  CategoryHeader, Dialog, EmptyState, IconButton, ItemThumb, Menu, Sheet, StopwatchBadge, TopBar, useFolded, useSnackbar,
 } from '../components/common'
 import { Icon } from '../components/icons'
 
@@ -30,6 +30,7 @@ export function TripScreen() {
   const [actionsFor, setActionsFor] = useState<TripItem | null>(null)
   const [tookFor, setTookFor] = useState<TripItem | null>(null)
   const leaving = useRef(false)
+  const [folded, toggleFold] = useFolded(`trip.${sessionId}`)
 
   // Parts this user can see, fully loaded, in trip order.
   const loaded = parts.filter(p => p.session && p.items && p.list)
@@ -43,7 +44,7 @@ export function TripScreen() {
   const p = progress(rows)
   const visible = filterTrip(rows, query, cats, settings.leftOnly)
   const order = lead?.categoryOrder ?? []
-  const groups = groupByStoreOrder(visible, order, r => r.item)
+  const groups = groupByStoreOrder(visible, order, r => r.item, lead?.itemOrder)
   const present = groupByStoreOrder(rows, order, r => r.item).map(g => g.category)
   const hiddenDone = filterTrip(rows, query, cats, false).length - visible.length
 
@@ -151,8 +152,8 @@ export function TripScreen() {
         {groups.length === 0 && p.remaining > 0 && <EmptyState emoji="🔍" title={t('no_matches')} />}
         {groups.map(g => (
           <section key={g.category}>
-            <CategoryHeader category={g.category} count={g.items.length} />
-            {g.items.map(r => (
+            <CategoryHeader category={g.category} count={g.items.length} folded={folded.has(g.category)} onToggle={() => toggleFold(g.category)} />
+            {!folded.has(g.category) && g.items.map(r => (
               <TripRow key={r.key} row={r} enabled={state === 'SHOPPING'} listEmoji={multi ? badgeOf(r.listId) : undefined}
                 onTap={() => tap(r)} onNotFound={() => notFound(r)} onMore={() => setActionsFor(r)} />
             ))}
@@ -195,7 +196,7 @@ export function TripScreen() {
         <TookLessDialog row={tookFor} unitLabel={unit(tookFor.item.unit)} onClose={() => setTookFor(null)} onSave={q => {
           const full = q >= tookFor.item.quantity
           ensureShopping()
-          void repo.setItemState(partOf(tookFor), tookFor.item.id, 'PICKED', full ? null : q)
+          void repo.setItemState(partOf(tookFor), tookFor.item.id, 'PICKED', full ? null : q, tookFor.pickedAt)
           setTookFor(null)
         }} />
       )}
@@ -204,7 +205,13 @@ export function TripScreen() {
           setDialog(null)
           leaving.current = true
           updateSettings({ finishMode: mode })
-          await repo.finishTrip(loaded.map(x => ({ session: x.session!, rows: rows.filter(r => r.listId === x.part.listId) })), price, mode)
+          await repo.finishTrip(loaded.map(x => ({ session: x.session!, rows: rows.filter(r => r.listId === x.part.listId), list: x.list! })), price, mode, settings.shareReceipts)
+          // Teach the store (if it's one of mine) where things are, for next time.
+          const store = stores.find(s => s.id === lead.storeId)
+          if (store) {
+            const learned = learnItemOrder(store.itemOrder, rows)
+            if (learned !== store.itemOrder) void repo.saveItemOrder(store.id, learned).catch(() => {})
+          }
           snack(t('trip_saved'))
           nav(`/list/${loaded[0].part.listId}`, { replace: true })
         }} />
@@ -246,7 +253,7 @@ function TripRow({ row, enabled, listEmoji, onTap, onNotFound, onMore }: {
         <Icon name={picked ? 'check' : nf ? 'searchOff' : 'circle'} />
       </button>
       <div className="row-flex grow" style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={onTap}>
-        <ItemThumb picture={item.picture} category={item.category} size={44} dim={picked} />
+        <ItemThumb picture={item.picture} category={item.category} size={44} dim={picked} name={item.name} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div className="name">{listEmoji && <span className="list-badge">{listEmoji}</span>}{item.name}</div>
           <div className="small" style={{ color: nf ? 'var(--error)' : 'var(--on-surface-v)' }} data-testid={`detail_${item.name}`}>{detail}</div>

@@ -360,3 +360,17 @@ body { font-size: 17px; }
 .row[data-state] .trip-note { flex-basis: 100%; margin: -4px 0 4px; margin-inline-start: 48px; cursor: pointer; }
 .row.picked .trip-note { opacity: .6; }
 textarea#item_note { min-height: 76px; }
+
+/* Foldable type headings */
+.cat-header.foldable { width: 100%; border: 0; text-align: start; cursor: pointer; }
+.cat-header .fold-icon { width: 22px; height: 22px; fill: currentColor; margin-inline-start: auto; transform: rotate(180deg); transition: transform .2s; }
+.cat-header.folded .fold-icon { transform: none; }
+.cat-header.folded { color: var(--on-surface-v); }
+
+/* Item pictures: tap a thumbnail to see it full size */
+.thumb.zoomable { border: 0; padding: 0; cursor: zoom-in; color: inherit; }
+.picture-viewer { flex-direction: column; gap: 12px; background: rgb(0 0 0 / .88); cursor: zoom-out; z-index: 60; }
+.picture-viewer img { max-width: 100%; max-height: calc(100dvh - 120px); object-fit: contain; border-radius: 12px; }
+.picture-viewer .caption { color: #fff; font-weight: 500; font-size: 17px; text-align: center; }
+.picture-viewer .icon-btn { position: absolute; top: calc(12px + env(safe-area-inset-top)); inset-inline-end: 12px; color: #fff; }
+.picture-viewer .icon-btn svg { fill: #fff; }

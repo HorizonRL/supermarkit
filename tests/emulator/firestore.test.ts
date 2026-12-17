@@ -1,7 +1,7 @@
 import {
   assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { collection, doc, type Firestore, getDoc, getDocs, setDoc, updateDoc, deleteDoc } from 'firebase/firestore'
+import { collection, doc, type Firestore, getDoc, getDocs, setDoc, updateDoc, deleteDoc, orderBy, query, where } from 'firebase/firestore'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { ShoppingRepo, TripConflictError } from '../../src/data/repo'
@@ -87,7 +87,7 @@ describe('security rules', () => {
 
   it('keeps stores, history and voice settings private', async () => {
     const a = repoFor(alice)
-    await a.saveStore({ id: 's1', name: 'Shop', categoryOrder: [] })
+    await a.saveStore({ id: 's1', name: 'Shop', categoryOrder: [], itemOrder: {} })
     await a.setVoiceListId('L')
     const eveDb = dbFor(eve)
     await assertFails(getDoc(doc(eveDb, 'users', 'alice', 'stores', 's1')))
@@ -97,6 +97,15 @@ describe('security rules', () => {
 })
 
 describe('repository', () => {
+  it('remembers where items are in a store, even after the store is edited', async () => {
+    const a = repoFor(alice)
+    const id = await a.saveStore({ id: '', name: 'Shop', categoryOrder: ['dairy'], itemOrder: {} })
+    await a.saveItemOrder(id, { milk: 0.2, bread: 0.8 })
+    await a.saveStore({ id, name: 'Shop 2', categoryOrder: ['produce'], itemOrder: {} })
+    const snap = await getDoc(doc(dbFor(alice), 'users', 'alice', 'stores', id))
+    expect(snap.data()).toEqual({ name: 'Shop 2', categoryOrder: ['produce'], itemOrder: { milk: 0.2, bread: 0.8 } })
+  })
+
   it('marks items "no need", merges re-added ones back and keeps their note', async () => {
     const a = repoFor(alice)
     const id = await a.createList('Home', '🏠')
@@ -150,7 +159,23 @@ describe('repository', () => {
     const rowsA = tripItems([{ session: sa, items: await itemsOf(a, home) }])
     const rowsB = tripItems([{ session: sb, items: await itemsOf(a, party) }])
     expect(rowsA.map(r => r.item.id)).not.toContain(cola)
-    await a.finishTrip([{ session: sa, rows: rowsA }, { session: sb, rows: rowsB }], 120, 'remove')
+    const lists = await first<ShoppingList[]>(cb => a.watchLists(cb))
+    const listOf = (id: string) => lists.find(l => l.id === id)!
+    await a.finishTrip([{ session: sa, rows: rowsA, list: listOf(home) }, { session: sb, rows: rowsB, list: listOf(party) }], 120, 'remove', true)
+
+    // One receipt per list, readable only by that list's members.
+    const homeReceipt = doc(dbFor(bob), 'receipts', `${home}_${sa.id}`)
+    const r = (await assertSucceeds(getDoc(homeReceipt))).data()!
+    expect(r).toMatchObject({ v: 1, tripId: sa.id, listId: home, shopperUid: 'alice', recipients: ['alice@example.com', 'bob@example.com'] })
+    expect(r.items).toEqual([{ name: 'Milk', category: 'other', quantity: 4, unit: 'unit' }])
+    await assertFails(getDoc(doc(dbFor(bob), 'receipts', `${party}_${sb.id}`)))
+    await assertFails(getDoc(doc(dbFor(eve), 'receipts', `${home}_${sa.id}`)))
+    // The same query Diners runs.
+    const mine = await getDocs(query(collection(dbFor(bob), 'receipts'), where('recipients', 'array-contains', bob.email), orderBy('finishedAt', 'desc')))
+    expect(mine.docs.map(d => d.id)).toEqual([`${home}_${sa.id}`])
+    // Receipts are immutable; only the shopper may delete one.
+    await assertFails(updateDoc(homeReceipt, { items: [] }))
+    await assertFails(deleteDoc(homeReceipt))
 
     const homeItems = await itemsOf(a, home)
     expect(homeItems.find(i => i.id === milk)?.quantity).toBe(1) // 1 still missing
@@ -164,6 +189,25 @@ describe('repository', () => {
     const homeList = await first<ShoppingList | null>(cb => a.watchList(home, cb))
     expect(homeList?.activeSessionId).toBeNull()
     expect(homeList?.itemCount).toBe(3)
+  })
+
+  it('refuses forged receipts', async () => {
+    const a = repoFor(alice)
+    const home = await a.createList('Home', '🏠')
+    const part = await a.startTrip([home], null)
+    const base = {
+      v: 1, tripId: part.sessionId, listId: home, sessionId: part.sessionId, listName: 'Home', listEmoji: '🏠', storeName: null,
+      finishedAt: 1, shopperUid: 'alice', shopperEmail: alice.email, shopperName: 'Alice', recipients: [alice.email], items: [],
+    }
+    const id = `${home}_${part.sessionId}`
+    // Eve isn't a member: she can't publish a receipt for the list, even addressed to herself.
+    await assertFails(setDoc(doc(dbFor(eve), 'receipts', id), { ...base, shopperUid: 'eve', shopperEmail: eve.email, recipients: [eve.email] }))
+    // A member can't send it to people outside the list, or under another id or name.
+    await assertFails(setDoc(doc(dbFor(alice), 'receipts', id), { ...base, recipients: [alice.email, eve.email] }))
+    await assertFails(setDoc(doc(dbFor(alice), 'receipts', `${home}_other`), base))
+    await assertFails(setDoc(doc(dbFor(alice), 'receipts', id), { ...base, shopperUid: 'bob' }))
+    await assertSucceeds(setDoc(doc(dbFor(alice), 'receipts', id), base))
+    await assertSucceeds(deleteDoc(doc(dbFor(alice), 'receipts', id)))
   })
 
   it('cancels every part of a trip', async () => {

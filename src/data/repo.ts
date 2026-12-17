@@ -5,7 +5,7 @@ import {
 } from 'firebase/firestore'
 import { normalize } from '../domain/catalog'
 import { findDuplicate, mergeItems } from '../domain/suggestions'
-import { type FinishMode, finishPlan, progress, stopwatchAfter, type TripItem } from '../domain/session'
+import { type FinishMode, finishPlan, progress, receiptItems, stopwatchAfter, type TripItem } from '../domain/session'
 import {
   type AppUser, DEFAULT_ORDER, type FrequentItem, type GroceryItem, type InboxEntry, type ItemState,
   normalizeEmail, type SessionState, type ShoppingList, type ShoppingSession, type Store, toCategory,
@@ -88,6 +88,7 @@ export function toSession(listId: string, d: DocumentSnapshot): ShoppingSession 
   }
   const pickedQty: Record<string, number> = {}
   for (const [k, v] of Object.entries((x.pickedQty as Record<string, unknown>) ?? {})) if (typeof v === 'number') pickedQty[k] = v
+  const pickedAt = numbers(x.pickedAt)
   const group: TripPart[] = Array.isArray(x.group)
     ? x.group.filter((p: unknown): p is TripPart => !!p && typeof (p as TripPart).listId === 'string' && typeof (p as TripPart).sessionId === 'string')
       .map((p: TripPart) => ({ listId: p.listId, sessionId: p.sessionId }))
@@ -102,6 +103,8 @@ export function toSession(listId: string, d: DocumentSnapshot): ShoppingSession 
     categoryOrder: order.length ? order : DEFAULT_ORDER,
     itemStates,
     pickedQty,
+    pickedAt,
+    itemOrder: numbers(x.itemOrder),
     startedBy: str(x.startedBy),
     startedByName: str(x.startedByName),
     startedAt: num(x.startedAt),
@@ -114,6 +117,13 @@ export function toSession(listId: string, d: DocumentSnapshot): ShoppingSession 
     shoppingElapsedMs: num(x.shoppingElapsedMs),
     group,
   }
+}
+
+/** A map of numbers (anything else in it is dropped). */
+function numbers(x: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) if (typeof v === 'number' && Number.isFinite(v)) out[k] = v
+  return out
 }
 
 const itemData = (i: GroceryItem) => ({
@@ -130,9 +140,9 @@ const frequentKey = (name: string) => normalize(name).replace(/[/.#[\]$]/g, '_')
  * Firestore layout:
  *  lists/{listId}                      name, emoji, ownerId, memberEmails[], memberNames{}, itemCount, activeSessionId
  *  lists/{listId}/items/{itemId}       name, category, quantity, unit, picture, noNeed, barcode, note
- *  lists/{listId}/sessions/{sessionId} state, store, categoryOrder, itemStates{}, pickedQty{}, group[], price...
+ *  lists/{listId}/sessions/{sessionId} state, store, categoryOrder, itemOrder{}, itemStates{}, pickedQty{}, pickedAt{}, group[], price...
  *  lists/{listId}/inbox/{entryId}      voice items from the Keep bridge
- *  users/{uid}/stores/{storeId}        name, categoryOrder
+ *  users/{uid}/stores/{storeId}        name, categoryOrder, itemOrder{}
  *  users/{uid}/frequent/{key}          name, category, unit, picture, count
  *  voiceSettings/{email}               listId (read by the Keep bridge)
  */
@@ -341,7 +351,7 @@ export class ShoppingRepo {
       for (const p of parts) {
         tx.set(this.sessionRef(p), {
           listId: p.listId, state: 'PREPARE', storeId: store?.id ?? null, storeName: store?.name ?? null,
-          categoryOrder: store?.categoryOrder ?? DEFAULT_ORDER, itemStates: {}, pickedQty: {},
+          categoryOrder: store?.categoryOrder ?? DEFAULT_ORDER, itemOrder: store?.itemOrder ?? {}, itemStates: {}, pickedQty: {}, pickedAt: {},
           group: parts.length > 1 ? parts : [], startedBy: u.uid, startedByName: u.displayName, startedAt: t,
         })
         tx.update(this.listRef(p.listId), { activeSessionId: p.sessionId, updatedAt: t })
@@ -368,17 +378,22 @@ export class ShoppingRepo {
     sessions.forEach(s =>
       batch.update(this.sessionRef({ listId: s.listId, sessionId: s.id }), {
         storeId: store?.id ?? null, storeName: store?.name ?? null, categoryOrder: store?.categoryOrder ?? DEFAULT_ORDER,
+        itemOrder: store?.itemOrder ?? {},
       }),
     )
     await queued(batch.commit())
   }
 
-  /** [pickedQty] records taking less than asked ("4 of 5"); null clears it. */
-  async setItemState(p: TripPart, itemId: string, state: ItemState, pickedQty: number | null = null) {
+  /**
+   * [pickedQty] records taking less than asked ("4 of 5"); null clears it. [pickedAt] keeps an earlier
+   * pick time when re-marking an item that was already picked.
+   */
+  async setItemState(p: TripPart, itemId: string, state: ItemState, pickedQty: number | null = null, pickedAt: number | null = null) {
     await queued(updateDoc(
       this.sessionRef(p),
       new FieldPath('itemStates', itemId), state,
       new FieldPath('pickedQty', itemId), state === 'PICKED' && pickedQty != null ? pickedQty : deleteField(),
+      new FieldPath('pickedAt', itemId), state === 'PICKED' ? (pickedAt ?? this.now()) : deleteField(),
     ))
   }
 
@@ -386,11 +401,21 @@ export class ShoppingRepo {
    * Finishes and logs every part of a trip. The price is recorded once, on the first part, so a
    * multi-list trip isn't counted twice. [mode] says what happens to the bought items (see [FinishMode]).
    */
-  async finishTrip(parts: { session: ShoppingSession; rows: TripItem[] }[], price: number | null, mode: FinishMode) {
+  /**
+   * Finishes every part of a trip. When [receipts] is on, also publishes a purchase receipt per list
+   * (`receipts/{listId}_{sessionId}`), readable by that list's members, for other apps such as Diners.
+   */
+  async finishTrip(
+    parts: { session: ShoppingSession; rows: TripItem[]; list?: ShoppingList }[],
+    price: number | null,
+    mode: FinishMode,
+    receipts = false,
+  ) {
     const t = this.now()
+    const me = this.me()
     const timer = this.stopwatchFields(parts[0]?.session, 'FINISHED')
     const batch = writeBatch(this.db)
-    parts.forEach(({ session, rows }, i) => {
+    parts.forEach(({ session, rows, list }, i) => {
       const p = progress(rows)
       const plan = finishPlan(rows, mode)
       batch.update(this.sessionRef({ listId: session.listId, sessionId: session.id }), {
@@ -403,6 +428,24 @@ export class ShoppingRepo {
       batch.update(this.listRef(session.listId), {
         activeSessionId: null, updatedAt: t, itemCount: increment(-plan.deleteIds.length),
       })
+      const items = receiptItems(rows)
+      if (receipts && list && items.length) {
+        batch.set(doc(this.db, 'receipts', `${session.listId}_${session.id}`), {
+          v: 1,
+          tripId: parts[0].session.id,
+          listId: session.listId,
+          sessionId: session.id,
+          listName: list.name,
+          listEmoji: list.emoji,
+          storeName: session.storeName,
+          finishedAt: t,
+          shopperUid: me.uid,
+          shopperEmail: normalizeEmail(me.email),
+          shopperName: me.displayName,
+          recipients: list.memberEmails.map(normalizeEmail),
+          items,
+        })
+      }
     })
     await queued(batch.commit())
   }
@@ -420,14 +463,20 @@ export class ShoppingRepo {
   watchStores(cb: (stores: Store[]) => void): Unsubscribe {
     return this.watchQuery(query(this.userCol('stores'), orderBy('name')), d => {
       const order = strings(d.get('categoryOrder'))
-      return { id: d.id, name: str(d.get('name')), categoryOrder: order.length ? order : DEFAULT_ORDER }
+      return { id: d.id, name: str(d.get('name')), categoryOrder: order.length ? order : DEFAULT_ORDER, itemOrder: numbers(d.get('itemOrder')) }
     }, cb)
   }
 
   async saveStore(store: Store): Promise<string> {
     const ref = store.id ? doc(this.userCol('stores'), store.id) : doc(this.userCol('stores'))
-    await queued(setDoc(ref, { name: store.name, categoryOrder: store.categoryOrder }))
+    // Merge, so editing the name or aisles keeps what the store has learned about item order.
+    await queued(setDoc(ref, { name: store.name, categoryOrder: store.categoryOrder }, { merge: true }))
     return ref.id
+  }
+
+  /** Saves what a trip taught one of my stores about where items are (see learnItemOrder). */
+  async saveItemOrder(storeId: string, itemOrder: Record<string, number>) {
+    await queued(updateDoc(doc(this.userCol('stores'), storeId), { itemOrder }))
   }
 
   async deleteStore(storeId: string) {

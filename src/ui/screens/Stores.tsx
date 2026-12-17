@@ -74,7 +74,7 @@ export function StoreEditorScreen() {
   })
   const save = async () => {
     if (!name.trim()) return
-    await repo.saveStore({ id: isNew ? '' : storeId, name: name.trim(), categoryOrder: order })
+    await repo.saveStore({ id: isNew ? '' : storeId, name: name.trim(), categoryOrder: order, itemOrder: {} })
     nav(-1)
   }
 

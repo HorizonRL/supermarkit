@@ -3,7 +3,7 @@ import type { AppSettings, Language } from '../model'
 
 const KEY = 'supermarkit.settings'
 const browserLang: Language = typeof navigator !== 'undefined' && /^(he|iw)\b/i.test(navigator.language) ? 'he' : 'en'
-const DEFAULTS: AppSettings = { theme: 'system', language: browserLang, showStopwatch: true, leftOnly: false, finishMode: 'noNeed', swipeTipSeen: false }
+const DEFAULTS: AppSettings = { theme: 'system', language: browserLang, showStopwatch: true, leftOnly: false, finishMode: 'noNeed', swipeTipSeen: false, shareReceipts: true }
 
 function load(): AppSettings {
   try {

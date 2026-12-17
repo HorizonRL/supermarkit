@@ -9,7 +9,7 @@ import { resolveItem, type Suggestion, suggestionsFor } from '../../domain/sugge
 import { useI18n } from '../../i18n'
 import { categoryEmoji, type GroceryItem, isValidEmail, normalizeEmail, type ShoppingList } from '../../model'
 import {
-  Avatar, CategoryHeader, Dialog, EmptyState, IconButton, ItemThumb, Menu, QtyStepper, TopBar, useSnackbar,
+  Avatar, CategoryHeader, Dialog, EmptyState, IconButton, ItemThumb, Menu, QtyStepper, TopBar, useFolded, useSnackbar,
 } from '../components/common'
 import { Icon } from '../components/icons'
 import { Loading, NewListSheet } from './Home'
@@ -41,6 +41,7 @@ export function ListEditorScreen() {
   const needed = items.length - notNeeded.length
   const settings = useSettings()
   const [showNotNeeded, setShowNotNeeded] = useState(true)
+  const [folded, toggleFold] = useFolded(`list.${listId}`)
   const suggestions = useMemo(() => suggestionsFor(input, frequent, items, lang === 'he'), [input, frequent, items, lang])
 
   // Make sure invited members show up by name for everyone.
@@ -147,8 +148,8 @@ export function ListEditorScreen() {
         )}
         {groups.map(g => (
           <section key={g.category}>
-            <CategoryHeader category={g.category} count={g.items.length} />
-            {g.items.map(item => (
+            <CategoryHeader category={g.category} count={g.items.length} folded={folded.has(g.category)} onToggle={() => toggleFold(g.category)} />
+            {!folded.has(g.category) && g.items.map(item => (
               <SwipeNeedRow key={item.id} noNeed={false} onToggle={() => toggleNoNeed(item)}>
                 <EditorItemRow item={item} onClick={() => setEditing(item)} onMinus={() => changeQty(item, -1)} onPlus={() => changeQty(item, 1)} />
               </SwipeNeedRow>
@@ -165,7 +166,7 @@ export function ListEditorScreen() {
               <SwipeNeedRow key={item.id} noNeed onToggle={() => toggleNoNeed(item)}>
                 <div className="row compact dim-soft" role="button" tabIndex={0} onClick={() => setEditing(item)}
                   onKeyDown={e => e.key === 'Enter' && setEditing(item)} data-testid={`item_${item.name}`} data-no-need="true">
-                  <ItemThumb picture={item.picture} category={item.category} size={40} dim />
+                  <ItemThumb picture={item.picture} category={item.category} size={40} dim name={item.name} />
                   <div className="grow"><div className="name">{item.name}</div></div>
                   <button className="need-btn" onClick={e => { e.stopPropagation(); toggleNoNeed(item) }} data-testid={`need_${item.name}`}>
                     <Icon name="add" />{t('need')}
@@ -284,7 +285,7 @@ function EditorItemRow({ item, onClick, onMinus, onPlus }: { item: GroceryItem; 
   return (
     <div className={`row${item.noNeed ? ' dim' : ''}`} role="button" tabIndex={0} onClick={onClick} onKeyDown={e => e.key === 'Enter' && onClick()}
       data-testid={`item_${item.name}`} data-no-need={item.noNeed} style={{ cursor: 'pointer' }}>
-      <ItemThumb picture={item.picture} category={item.category} />
+      <ItemThumb picture={item.picture} category={item.category} name={item.name} />
       <div className="grow">
         <div className="name">{item.name}</div>
         {item.note.trim() && <div className="note-preview" data-testid={`note_${item.name}`}>📝 {item.note.trim().split('\n')[0]}</div>}

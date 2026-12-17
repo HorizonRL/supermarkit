@@ -89,6 +89,10 @@ export interface ShoppingSession {
   itemStates: Record<string, ItemState>
   /** Picked less than the list asked for ("took 4 of 5"): itemId -> amount taken. */
   pickedQty: Record<string, number>
+  /** When each item was picked: itemId -> time. Teaches the store the order items are found in. */
+  pickedAt: Record<string, number>
+  /** The store's remembered item order when the trip started (see Store.itemOrder). */
+  itemOrder: Record<string, number>
   startedBy: string
   startedByName: string
   startedAt: number
@@ -127,6 +131,8 @@ export interface Store {
   id: string
   name: string
   categoryOrder: string[]
+  /** Learned from trips: where items usually are, used to order items within each type. */
+  itemOrder: Record<string, number>
 }
 
 export interface AppUser {
@@ -158,6 +164,8 @@ export interface AppSettings {
   finishMode: 'noNeed' | 'remove' | 'keep'
   /** The one-time tip about swiping items has been dismissed. */
   swipeTipSeen: boolean
+  /** Publish what was bought on each finished trip, so linked apps (e.g. Diners) can offer to stock it. */
+  shareReceipts: boolean
 }
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase()

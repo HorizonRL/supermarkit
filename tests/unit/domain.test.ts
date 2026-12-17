@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { CATALOG, findInCatalog, searchCatalog } from '../../src/domain/catalog'
 import { guessCategory, type ParsedEntry, QuickAdd } from '../../src/domain/quickAdd'
 import {
-  canMarkItems, canTransition, filterTrip, finishPlan, formatQuantity, formatStopwatch, groupByStoreOrder,
-  groupForEditing, onTap, onToggleNotFound, parsePrice, progress, shoppingElapsedMs, stopwatchAfter, tripItems,
+  canMarkItems, canTransition, filterTrip, finishPlan, receiptItems, formatQuantity, formatStopwatch, groupByStoreOrder,
+  groupForEditing, ITEM_ORDER_MAX, learnItemOrder, onTap, onToggleNotFound, parsePrice, progress, shoppingElapsedMs, stopwatchAfter, tripItems,
 } from '../../src/domain/session'
 import { findDuplicate, mergeItems, resolveItem, suggestionsFor } from '../../src/domain/suggestions'
 import type { FrequentItem, QtyUnit } from '../../src/model'
@@ -161,6 +161,11 @@ describe('trips', () => {
     expect(g[2].items.map(r => r.item.name)).toEqual(['Apples', 'Bananas'])
     expect(groupForEditing(items)[0].category).toBe('produce')
   })
+  it('orders items within a type by what the store remembers, the rest A-Z after them', () => {
+    const more = [...rows, ...tripItems([{ session: s, items: [item({ id: 'g', name: 'Cherries', category: 'produce' })] }])]
+    const g = groupByStoreOrder(more, ['produce'], r => r.item, { bananas: 0.2, cherries: 0.9 })
+    expect(g[0].items.map(r => r.item.name)).toEqual(['Bananas', 'Cherries', 'Apples'])
+  })
   it('counts not found as done', () => {
     const p = progress(rows)
     expect(p).toMatchObject({ total: 5, picked: 2, notFound: 1, done: 3, remaining: 2 })
@@ -182,6 +187,12 @@ describe('trips', () => {
     expect(finishPlan(rows, 'keep')).toEqual({ deleteIds: [], noNeedIds: [], reduce: [] })
     expect(finishPlan(rows, 'remove')).toEqual({ deleteIds: ['a'], noNeedIds: [], reduce: [{ id: 'c', quantity: 1 }] })
     expect(finishPlan(rows, 'noNeed')).toEqual({ deleteIds: [], noNeedIds: ['a'], reduce: [{ id: 'c', quantity: 1 }] })
+  })
+  it('lists only what was bought on the receipt, with the amount actually taken', () => {
+    expect(receiptItems(rows)).toEqual([
+      { name: 'Milk', category: 'dairy', quantity: 2, unit: 'unit' },
+      { name: 'Apples', category: 'produce', quantity: 4, unit: 'unit' },
+    ])
   })
   it('cycles item states', () => {
     expect(onTap('NOT_PICKED')).toBe('PICKED')
@@ -226,5 +237,38 @@ describe('picture search parsing', () => {
     expect(safePicture('javascript:alert(1)')).toBeNull()
     expect(safePicture('data:image/svg+xml;base64,AAA')).toBeNull()
     expect(safePicture('data:image/jpeg;base64,AAA=')).toBe('data:image/jpeg;base64,AAA=')
+  })
+})
+
+describe('learning where items are in a store', () => {
+  const items = ['Milk', 'Bread', 'Eggs', 'Soap'].map((name, i) => item({ id: `i${i}`, name }))
+  const tripAt = (pickedAt: Record<string, number>, states: Record<string, 'PICKED' | 'NOT_FOUND'> = {}) => tripItems([{
+    session: session({ itemStates: { ...Object.fromEntries(Object.keys(pickedAt).map(k => [k, 'PICKED' as const])), ...states }, pickedAt }),
+    items,
+  }])
+
+  it('records the order items were picked in, from 0 to 1', () => {
+    const rows = tripAt({ i0: 300, i1: 100, i2: 200 }, { i3: 'NOT_FOUND' })
+    expect(learnItemOrder({}, rows)).toEqual({ bread: 0, eggs: 0.5, milk: 1 })
+  })
+  it('blends a new trip into what it remembered, keeping items not bought this time', () => {
+    const learned = learnItemOrder({ milk: 0, bread: 1, soap: 0.3 }, tripAt({ i0: 2, i1: 1 }))
+    expect(learned.soap).toBe(0.3)
+    expect(learned.milk).toBeCloseTo(0.6)
+    expect(learned.bread).toBeCloseTo(0.4)
+  })
+  it('learns nothing from fewer than two picks', () => {
+    const prev = { milk: 0.5 }
+    expect(learnItemOrder(prev, tripAt({ i0: 1 }))).toBe(prev)
+  })
+  it('ignores a pick time left on an item that is no longer picked', () => {
+    const rows = tripAt({ i0: 1, i1: 2, i2: 3 }, { i2: 'NOT_FOUND' })
+    expect(Object.keys(learnItemOrder({}, rows)).sort()).toEqual(['bread', 'milk'])
+  })
+  it('forgets items not seen lately once it remembers too many', () => {
+    const prev = Object.fromEntries(Array.from({ length: ITEM_ORDER_MAX }, (_, i) => [`old${i}`, 0.5]))
+    const learned = learnItemOrder(prev, tripAt({ i0: 1, i1: 2 }))
+    expect(Object.keys(learned)).toHaveLength(ITEM_ORDER_MAX)
+    expect(learned).toMatchObject({ milk: 0, bread: 1 })
   })
 })

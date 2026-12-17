@@ -19,6 +19,24 @@ service cloud.firestore {
       allow read, write: if signedIn() && myEmail() == email;
     }
 
+    // Purchase receipts: what was bought on a finished trip, one per list. Read by the list's members
+    // (including from linked apps such as Diners, signed in with the same Google account). Immutable.
+    match /receipts/{receiptId} {
+      allow read: if signedIn() && myEmail() in resource.data.recipients;
+      allow create: if signedIn()
+        && receiptId == request.resource.data.listId + '_' + request.resource.data.sessionId
+        && request.resource.data.shopperUid == request.auth.uid
+        && request.resource.data.shopperEmail == myEmail()
+        && isMember(request.resource.data.listId)
+        && exists(/databases/$(database)/documents/lists/$(request.resource.data.listId)/sessions/$(request.resource.data.sessionId))
+        && request.resource.data.recipients is list
+        && request.resource.data.recipients.size() <= 50
+        && request.resource.data.recipients.toSet().difference(listDoc(request.resource.data.listId).data.memberEmails.toSet()).size() == 0
+        && request.resource.data.items is list
+        && request.resource.data.items.size() <= 500;
+      allow delete: if signedIn() && resource.data.shopperUid == request.auth.uid;
+    }
+
     match /lists/{listId} {
       allow read: if signedIn() && myEmail() in resource.data.memberEmails;
       allow create: if signedIn()
