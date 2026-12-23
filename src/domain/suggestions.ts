@@ -93,6 +93,7 @@ export function findDuplicate(items: GroceryItem[], name: string): GroceryItem |
 }
 
 export function mergeItems(existing: GroceryItem, added: GroceryItem): GroceryItem {
+  existing = { ...existing, note: existing.note || added.note }
   // Adding an item that was marked "no need" makes it needed again, with the new amount.
   if (existing.noNeed) return { ...existing, noNeed: false, quantity: added.quantity, unit: added.unit }
   if (existing.unit === added.unit) return { ...existing, quantity: existing.quantity + added.quantity }

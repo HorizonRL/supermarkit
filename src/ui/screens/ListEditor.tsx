@@ -184,7 +184,7 @@ export function ListEditorScreen() {
             <Icon name="cart" />{t('start_shopping_n', needed)}
           </button>
         )}
-        <QuickAddBar input={input} setInput={setInput} suggestions={suggestions} onSubmit={submit} onSuggestion={addSuggestion} autoFocus={list.itemCount === 0 && items.length === 0} />
+        <QuickAddBar input={input} setInput={setInput} suggestions={suggestions} onSubmit={submit} onSuggestion={addSuggestion} onPasteMessage={text => nav('/add', { state: { text, listId } })} autoFocus={list.itemCount === 0 && items.length === 0} />
       </div>
 
       {editing && (
@@ -297,7 +297,8 @@ function EditorItemRow({ item, onClick, onMinus, onPlus }: { item: GroceryItem; 
   )
 }
 
-function QuickAddBar({ input, setInput, suggestions, onSubmit, onSuggestion, autoFocus }: {
+function QuickAddBar({ input, setInput, suggestions, onSubmit, onSuggestion, onPasteMessage, autoFocus }: {
+  onPasteMessage: (text: string) => void
   input: string; setInput: (s: string) => void; suggestions: Suggestion[]; onSubmit: () => void; onSuggestion: (s: Suggestion) => void; autoFocus: boolean
 }) {
   const { t } = useI18n()
@@ -323,6 +324,11 @@ function QuickAddBar({ input, setInput, suggestions, onSubmit, onSuggestion, aut
         <textarea
           ref={ref} className="input" rows={1} value={input} autoFocus={autoFocus} placeholder={t('quick_add_hint')}
           onChange={e => setInput(e.target.value)} data-testid="quick_add_input" enterKeyHint="send"
+          onPaste={e => {
+            // Something longer than one item: show what was understood before adding it.
+            const text = e.clipboardData.getData('text').trim()
+            if (!input.trim() && (/\n/.test(text) || text.length > 40)) { e.preventDefault(); onPasteMessage(text) }
+          }}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSubmit() } }}
         />
         <button className="send flip" type="submit" disabled={!input.trim()} aria-label={t('add')} data-testid="quick_add_button"><Icon name={input.trim() ? 'send' : 'add'} /></button>

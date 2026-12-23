@@ -40,9 +40,9 @@ export function useList(listId: string) {
   return useLive<ShoppingList | null>(cb => repo.watchList(listId, cb), [repo, listId])
 }
 
-export function useItems(listId: string) {
+export function useItems(listId: string | null) {
   const { repo } = useApp()
-  return useLive<GroceryItem[]>(cb => repo.watchItems(listId, cb), [repo, listId])
+  return useLive<GroceryItem[]>(listId ? cb => repo.watchItems(listId, cb) : null, [repo, listId])
 }
 
 export function useStores() {

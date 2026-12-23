@@ -298,20 +298,21 @@ export class ShoppingRepo {
   async addOrMerge(listId: string, current: GroceryItem[], newItems: GroceryItem[]): Promise<AddResult> {
     const names: string[] = []
     const merged: string[] = []
-    const known = [...current]
+    // The same thing asked for twice in one go becomes one entry first.
+    const wanted: GroceryItem[] = []
     for (const item of newItems) {
-      const dup = findDuplicate(known, item.name)
-      if (dup) {
-        const updated = mergeItems(dup, item)
-        await this.updateItem(listId, updated)
-        known[known.indexOf(dup)] = updated
-        merged.push(dup.name)
-      } else {
-        await this.addItem(listId, item)
-        known.push(item)
-      }
-      names.push(item.name)
+      const twice = findDuplicate(wanted, item.name)
+      if (twice) wanted[wanted.indexOf(twice)] = mergeItems(twice, item)
+      else wanted.push(item)
     }
+    // All writes apply locally at once, so a long list isn't lost or slowed down by a poor connection.
+    await Promise.all(wanted.map(item => {
+      names.push(item.name)
+      const dup = findDuplicate(current, item.name)
+      if (!dup) return this.addItem(listId, item)
+      merged.push(dup.name)
+      return this.updateItem(listId, mergeItems(dup, item))
+    }))
     return { names, merged }
   }
 

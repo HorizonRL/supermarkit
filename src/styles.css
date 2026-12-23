@@ -374,3 +374,12 @@ textarea#item_note { min-height: 76px; }
 .picture-viewer .caption { color: #fff; font-weight: 500; font-size: 17px; text-align: center; }
 .picture-viewer .icon-btn { position: absolute; top: calc(12px + env(safe-area-inset-top)); inset-inline-end: 12px; color: #fff; }
 .picture-viewer .icon-btn svg { fill: #fff; }
+
+/* Quick list: a message turned into items */
+.message-cta { margin: 8px 12px 12px; width: calc(100% - 24px); display: flex; align-items: center; gap: 12px; padding: 14px; border: 0; border-radius: 16px;
+  background: var(--secondary-c); color: var(--on-secondary-c); text-align: start; }
+.message-cta .chev { width: 24px; height: 24px; fill: currentColor; }
+.message-box { width: 100%; height: auto; min-height: 130px; padding: 14px 16px; line-height: 1.5; resize: vertical; }
+.message-item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 4px; border: 0; background: none; text-align: start; }
+.message-item svg { width: 24px; height: 24px; fill: var(--primary); flex: none; }
+.message-item.off { opacity: .5; text-decoration: line-through; }

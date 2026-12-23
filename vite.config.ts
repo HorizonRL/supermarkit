@@ -23,6 +23,8 @@ export default defineConfig({
         display: 'standalone',
         start_url: '.',
         scope: '.',
+        // Android: "Share" a text to the installed app to turn it into list items (src/data/sharedText.ts).
+        share_target: { action: '.', method: 'GET', params: { text: 'text' } },
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

@@ -13,6 +13,7 @@ import { Icon, type IconName } from './ui/components/icons'
 import { HomeScreen } from './ui/screens/Home'
 import { ListEditorScreen } from './ui/screens/ListEditor'
 import { PricesScreen } from './ui/screens/Prices'
+import { QuickListScreen } from './ui/screens/QuickList'
 import { SettingsScreen } from './ui/screens/Settings'
 import { SignInScreen } from './ui/screens/SignIn'
 import { SpendingScreen } from './ui/screens/Spending'
@@ -107,6 +108,7 @@ export function App() {
               <Route path="/trips" element={<Tabs><TripsScreen /></Tabs>} />
               <Route path="/stores" element={<Tabs><StoresScreen tab /></Tabs>} />
               <Route path="/spending" element={<Tabs><SpendingScreen /></Tabs>} />
+              <Route path="/add" element={<QuickListScreen />} />
               <Route path="/settings" element={<SettingsScreen />} />
               <Route path="/stores/:storeId" element={<StoreEditorScreen />} />
               <Route path="/list/:listId" element={<ListEditorScreen />} />

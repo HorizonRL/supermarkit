@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { captureSharedText } from './data/sharedText'
 import './styles.css'
 
 /**
@@ -9,8 +10,9 @@ import './styles.css'
  */
 const canonical = import.meta.env.VITE_CANONICAL_ORIGIN
 if (canonical && location.origin !== canonical) {
-  location.replace(`${canonical}/${location.hash}`)
+  location.replace(`${canonical}/${location.search}${location.hash}`)
 } else {
+  captureSharedText()
   render()
 }
 

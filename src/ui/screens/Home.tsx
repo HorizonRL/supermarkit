@@ -21,6 +21,16 @@ export function HomeScreen() {
     <div className="screen">
       <TopBar title={t('my_lists')} actions={<IconButton icon="settings" label={t('settings')} onClick={() => nav('/settings')} testId="settings_button" />} />
       <div className="content">
+        {lists && (
+          <button className="message-cta" onClick={() => nav('/add')} data-testid="quick_list">
+            <span style={{ fontSize: 24 }}>💬</span>
+            <span className="grow">
+              <div style={{ fontWeight: 600 }}>{t('quick_list_cta')}</div>
+              <div className="small">{t('quick_list_cta_sub')}</div>
+            </span>
+            <Icon name="chevron" className="chev flip-svg" />
+          </button>
+        )}
         {lists && lists.length === 0 && (
           <EmptyState emoji="🛒" title={t('no_lists_title')} body={t('no_lists_body')}>
             <button className="btn" onClick={() => setCreating(true)} data-testid="create_first_list"><Icon name="add" />{t('create_first_list')}</button>

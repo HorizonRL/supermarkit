@@ -97,6 +97,16 @@ describe('security rules', () => {
 })
 
 describe('repository', () => {
+  it('adds a whole message at once, joining things asked for twice', async () => {
+    const a = repoFor(alice)
+    const listId = await a.createList('Message', '🛒')
+    const r = await a.addOrMerge(listId, [], [newItem({ name: 'Milk' }), newItem({ name: 'Bread' }), newItem({ name: 'milk', quantity: 2 })])
+    expect(r.names).toEqual(['Milk', 'Bread'])
+    const snap = await getDocs(collection(dbFor(alice), 'lists', listId, 'items'))
+    expect(Object.fromEntries(snap.docs.map(d => [d.get('name'), d.get('quantity')]))).toEqual({ Milk: 3, Bread: 1 })
+    expect((await getDoc(doc(dbFor(alice), 'lists', listId))).get('itemCount')).toBe(2)
+  })
+
   it('remembers where items are in a store, even after the store is edited', async () => {
     const a = repoFor(alice)
     const id = await a.saveStore({ id: '', name: 'Shop', categoryOrder: ['dairy'], itemOrder: {} })
