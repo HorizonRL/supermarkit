@@ -1,13 +1,45 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp, useLists, useStores } from '../../data/hooks'
 import { TripConflictError } from '../../data/repo'
+import { updateSettings, useSettings } from '../../data/settings'
 import { useI18n } from '../../i18n'
 import type { Store } from '../../model'
-import { Dialog } from '../components/common'
+import { Dialog, useSnackbar } from '../components/common'
 import { Icon } from '../components/icons'
 
 export const tripPath = (listId: string, sessionId: string) => `/trip/${listId}/${sessionId}`
+
+/** The store a new trip starts in: the last one used, or the only one there is. */
+const usualStore = (stores: Store[], lastStoreId: string | null) =>
+  stores.find(s => s.id === lastStoreId) ?? (stores.length === 1 ? stores[0] : null)
+
+/**
+ * Starts shopping a list right away, in the usual store (it can be changed on the trip screen).
+ * [starting] is the list being started, to show it on its button.
+ */
+export function useStartTrip() {
+  const { t } = useI18n()
+  const { repo } = useApp()
+  const { lastStoreId } = useSettings()
+  const nav = useNavigate()
+  const snack = useSnackbar()
+  const [starting, setStarting] = useState<string | null>(null)
+  const stores = useStores()
+  const start = async (listId: string) => {
+    if (starting) return
+    setStarting(listId)
+    try {
+      const part = await repo.startTrip([listId], usualStore(stores ?? await repo.getStores(), lastStoreId), 'SHOPPING')
+      nav(tripPath(part.listId, part.sessionId))
+    } catch {
+      snack(t('start_failed'))
+    } finally {
+      setStarting(null)
+    }
+  }
+  return { start, starting }
+}
 
 /**
  * Picks the lists and the store for a new trip. Several lists make one combined trip, with items
@@ -18,11 +50,20 @@ export function StartTripDialog({ initialListIds, onClose }: { initialListIds: s
   const { repo } = useApp()
   const nav = useNavigate()
   const lists = useLists() ?? []
-  const stores = useStores() ?? []
+  const loadedStores = useStores()
+  const stores = loadedStores ?? []
+  const { lastStoreId } = useSettings()
   const [picked, setPicked] = useState<Set<string>>(new Set(initialListIds))
   const [store, setStore] = useState<Store | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const preset = useRef(false)
+  useEffect(() => {
+    if (preset.current || !loadedStores) return
+    preset.current = true
+    setStore(usualStore(loadedStores, lastStoreId))
+  }, [loadedStores, lastStoreId])
 
   const toggle = (id: string) => setPicked(s => {
     const n = new Set(s)
@@ -35,7 +76,8 @@ export function StartTripDialog({ initialListIds, onClose }: { initialListIds: s
     if (!ids.length) { setError(t('pick_a_list')); return }
     setBusy(true)
     try {
-      const part = await repo.startTrip(ids, store)
+      const part = await repo.startTrip(ids, store, 'SHOPPING')
+      updateSettings({ lastStoreId: store?.id ?? null })
       onClose()
       nav(tripPath(part.listId, part.sessionId))
     } catch (e) {

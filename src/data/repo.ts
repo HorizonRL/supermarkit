@@ -35,6 +35,16 @@ async function queued(p: Promise<unknown>, ms = 4000): Promise<void> {
   await Promise.race([p, new Promise(r => setTimeout(r, ms))])
 }
 
+/** The first value of a listener, or [fallback] if none comes soon. */
+function firstOf<T>(watch: (cb: (v: T) => void) => Unsubscribe, fallback: T, ms = 1500): Promise<T> {
+  return new Promise(resolve => {
+    let stop: Unsubscribe | undefined
+    const done = (v: T) => { clearTimeout(timer); resolve(v); queueMicrotask(() => stop?.()) }
+    const timer = setTimeout(() => done(fallback), ms)
+    stop = watch(done)
+  })
+}
+
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 const num = (v: unknown, d = 0): number => (typeof v === 'number' ? v : d)
 const numOrNull = (v: unknown): number | null => (typeof v === 'number' ? v : null)
@@ -331,7 +341,7 @@ export class ShoppingRepo {
    * already being shopped makes the whole call fail with [TripConflictError].
    * @return the first list's part of the trip.
    */
-  async startTrip(listIds: string[], store: Store | null): Promise<TripPart> {
+  async startTrip(listIds: string[], store: Store | null, state: 'PREPARE' | 'SHOPPING' = 'PREPARE'): Promise<TripPart> {
     if (!listIds.length) throw new Error('No lists')
     const u = this.me()
     return runTransaction(this.db, async tx => {
@@ -351,7 +361,7 @@ export class ShoppingRepo {
       const t = this.now()
       for (const p of parts) {
         tx.set(this.sessionRef(p), {
-          listId: p.listId, state: 'PREPARE', storeId: store?.id ?? null, storeName: store?.name ?? null,
+          listId: p.listId, state, shoppingStartedAt: state === 'SHOPPING' ? t : null, storeId: store?.id ?? null, storeName: store?.name ?? null,
           categoryOrder: store?.categoryOrder ?? DEFAULT_ORDER, itemOrder: store?.itemOrder ?? {}, itemStates: {}, pickedQty: {}, pickedAt: {},
           group: parts.length > 1 ? parts : [], startedBy: u.uid, startedByName: u.displayName, startedAt: t,
         })
@@ -359,6 +369,19 @@ export class ShoppingRepo {
       }
       return parts[0]
     })
+  }
+
+  /** The trip I'm in the middle of, if any (started by me after [since]). Gives up quickly on a bad connection. */
+  async myActiveTrip(lists: ShoppingList[], since: number): Promise<TripPart | null> {
+    const parts = lists.filter(l => l.activeSessionId).map(l => ({ listId: l.id, sessionId: l.activeSessionId! }))
+    const sessions = await Promise.all(parts.map(p => firstOf<ShoppingSession | null>(cb => this.watchSession(p, cb), null)))
+    const i = sessions.findIndex(s => s && s.state !== 'FINISHED' && s.startedBy === this.me().uid && s.startedAt > since)
+    return i < 0 ? null : parts[i]
+  }
+
+  /** My stores, once. */
+  getStores(): Promise<Store[]> {
+    return firstOf<Store[]>(cb => this.watchStores(cb), [])
   }
 
   private stopwatchFields(first: ShoppingSession | undefined, state: SessionState) {

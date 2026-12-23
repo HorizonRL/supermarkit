@@ -97,6 +97,20 @@ describe('security rules', () => {
 })
 
 describe('repository', () => {
+  it('starts shopping at once and finds my running trip, not someone else\'s', async () => {
+    const a = repoFor(alice), b = repoFor(bob)
+    const listId = await a.createList('Now', '🛒')
+    await a.shareList(listId, bob.email)
+    const part = await a.startTrip([listId], null, 'SHOPPING')
+    const s = await first<ShoppingSession | null>(cb => a.watchSession(part, cb))
+    expect(s).toMatchObject({ state: 'SHOPPING' })
+    expect(s!.shoppingStartedAt).toBeGreaterThan(0)
+    const lists = await first<ShoppingList[]>(cb => a.watchLists(ls => { if (ls.some(l => l.activeSessionId)) cb(ls) }))
+    expect(await a.myActiveTrip(lists, 0)).toEqual(part)
+    expect(await a.myActiveTrip(lists, Date.now() + 1000)).toBeNull()
+    expect(await b.myActiveTrip(lists, 0)).toBeNull()
+  })
+
   it('adds a whole message at once, joining things asked for twice', async () => {
     const a = repoFor(alice)
     const listId = await a.createList('Message', '🛒')

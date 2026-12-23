@@ -14,7 +14,7 @@ import {
 import { Icon } from '../components/icons'
 import { Loading, NewListSheet } from './Home'
 import { ItemEditorSheet } from './ItemEditor'
-import { StartTripDialog, tripPath } from './StartTrip'
+import { tripPath, useStartTrip } from './StartTrip'
 
 export function ListEditorScreen() {
   const { listId = '' } = useParams()
@@ -30,7 +30,8 @@ export function ListEditorScreen() {
 
   const [input, setInput] = useState('')
   const [editing, setEditing] = useState<GroceryItem | null>(null)
-  const [dialog, setDialog] = useState<'share' | 'start' | 'rename' | 'delete' | null>(null)
+  const [dialog, setDialog] = useState<'share' | 'rename' | 'delete' | null>(null)
+  const { start, starting } = useStartTrip()
   const isOwner = list?.ownerId === user.uid
 
   const groups = useMemo(() => groupForEditing(items.filter(i => !i.noNeed)), [items])
@@ -46,6 +47,8 @@ export function ListEditorScreen() {
 
   // Make sure invited members show up by name for everyone.
   const registered = useRef(false)
+  const opened = list?.id
+  useEffect(() => { if (opened) updateSettings({ lastListId: opened }) }, [opened])
   useEffect(() => {
     if (list && !registered.current) { registered.current = true; void repo.registerMyName(list).catch(() => {}) }
   }, [list, repo])
@@ -104,7 +107,7 @@ export function ListEditorScreen() {
           <IconButton icon="personAdd" label={t('share')} onClick={() => setDialog('share')} testId="share_button" />
           <Menu testId="list_menu" items={[
             { icon: 'history', label: t('history'), onClick: () => nav(`/list/${listId}/history`), testId: 'menu_history' },
-            { icon: 'tag', label: t('compare_prices'), onClick: () => nav(`/list/${listId}/prices`) },
+            { icon: 'tag', label: t('compare_prices'), onClick: () => nav(`/list/${listId}/prices`), testId: 'compare_prices' },
             { icon: 'edit', label: t('rename_list'), onClick: () => setDialog('rename'), testId: 'menu_rename' },
             { icon: 'copy', label: t('duplicate_list'), testId: 'menu_duplicate', onClick: async () => {
               nav(`/list/${await repo.duplicateList(listId, t('list_copy_name', list.name), list.emoji)}`, { replace: true })
@@ -132,16 +135,6 @@ export function ListEditorScreen() {
             <span className="grow">{t('swipe_hint')}</span>
             <button className="btn text" onClick={() => updateSettings({ swipeTipSeen: true })}>{t('got_it')}</button>
           </div>
-        )}
-        {needed > 0 && (
-          <button className="price-cta" onClick={() => nav(`/list/${listId}/prices`)} data-testid="compare_prices">
-            <span style={{ fontSize: 24 }}>💰</span>
-            <span className="grow">
-              <div style={{ fontWeight: 600 }}>{t('compare_prices')}</div>
-              <div className="small">{t('compare_prices_sub')}</div>
-            </span>
-            <Icon name="chevron" className="chev" />
-          </button>
         )}
         {items.length > 0 && needed === 0 && (
           <EmptyState emoji="✨" title={t('all_not_needed_title')} body={t('all_not_needed_body')} />
@@ -180,8 +173,8 @@ export function ListEditorScreen() {
 
       <div className="bottom-bar">
         {!input.trim() && needed > 0 && !activeSession && (
-          <button className="btn block" onClick={() => setDialog('start')} data-testid="start_shopping">
-            <Icon name="cart" />{t('start_shopping_n', needed)}
+          <button className="btn block" disabled={!!starting} onClick={() => void start(listId)} data-testid="start_shopping">
+            <Icon name="cart" />{starting ? t('starting') : t('start_shopping_n', needed)}
           </button>
         )}
         <QuickAddBar input={input} setInput={setInput} suggestions={suggestions} onSubmit={submit} onSuggestion={addSuggestion} onPasteMessage={text => nav('/add', { state: { text, listId } })} autoFocus={list.itemCount === 0 && items.length === 0} />
@@ -196,7 +189,6 @@ export function ListEditorScreen() {
         />
       )}
       {dialog === 'share' && <ShareDialog list={list} myEmail={normalizeEmail(user.email)} isOwner={isOwner} onClose={() => setDialog(null)} />}
-      {dialog === 'start' && <StartTripDialog initialListIds={[listId]} onClose={() => setDialog(null)} />}
       {dialog === 'rename' && (
         <NewListSheet title={t('rename_list')} initialName={list.name} initialEmoji={list.emoji} onClose={() => setDialog(null)}
           onCreate={(n, e) => { void repo.renameList(listId, n, e); setDialog(null) }} />

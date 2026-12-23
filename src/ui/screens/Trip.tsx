@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useApp, useStores, useTrip } from '../../data/hooks'
+import { useApp, useScreenOn, useStores, useTrip } from '../../data/hooks'
 import { updateSettings, useSettings } from '../../data/settings'
 import {
   canMarkItems, canTransition, filterTrip, type FinishMode, type Progress, formatQuantity, groupByStoreOrder, learnItemOrder, onTap, onToggleNotFound, parsePrice,
   progress, stepFor, type TripItem, tripItems,
 } from '../../domain/session'
 import { useI18n } from '../../i18n'
-import { type Category, categoryEmoji, type SessionState, type ShoppingSession, type Store } from '../../model'
+import { type Category, categoryEmoji, type ItemState, type SessionState, type ShoppingSession, type Store } from '../../model'
 import {
   CategoryHeader, Dialog, EmptyState, IconButton, ItemThumb, Menu, Sheet, StopwatchBadge, TopBar, useFolded, useSnackbar,
 } from '../components/common'
 import { Icon } from '../components/icons'
+
+const SETTLE_MS = 1500
 
 export function TripScreen() {
   const { listId = '', sessionId = '' } = useParams()
@@ -31,6 +33,10 @@ export function TripScreen() {
   const [tookFor, setTookFor] = useState<TripItem | null>(null)
   const leaving = useRef(false)
   const [folded, toggleFold] = useFolded(`trip.${sessionId}`)
+  /** Just-marked rows stay put until the taps pause, so the next row doesn't slide under the finger. */
+  const [settling, setSettling] = useState<Set<string>>(new Set())
+  const settleTimer = useRef<ReturnType<typeof setTimeout>>()
+  useEffect(() => () => clearTimeout(settleTimer.current), [])
 
   // Parts this user can see, fully loaded, in trip order.
   const loaded = parts.filter(p => p.session && p.items && p.list)
@@ -42,11 +48,17 @@ export function TripScreen() {
   const rows = useMemo(() => tripItems(loaded.map(p => ({ session: p.session!, items: p.items! }))), [loaded])
   const listOf = (id: string) => loaded.find(p => p.part.listId === id)?.list
   const p = progress(rows)
-  const visible = filterTrip(rows, query, cats, settings.leftOnly)
+  const matching = filterTrip(rows, query, cats)
+  // What's been dealt with moves down, so what's next is always near the top.
+  const inPlace = (r: TripItem) => state === 'FINISHED' || r.state === 'NOT_PICKED' || settling.has(r.key)
+  const visible = matching.filter(inPlace)
+  const missing = matching.filter(r => !inPlace(r) && r.state === 'NOT_FOUND')
+  const cart = matching.filter(r => !inPlace(r) && r.state === 'PICKED').sort((a, b) => (b.pickedAt ?? 0) - (a.pickedAt ?? 0))
+  const cartOpen = folded.has('cart_open') || !!query.trim()
+  useScreenOn(state === 'SHOPPING')
   const order = lead?.categoryOrder ?? []
   const groups = groupByStoreOrder(visible, order, r => r.item, lead?.itemOrder)
   const present = groupByStoreOrder(rows, order, r => r.item).map(g => g.category)
-  const hiddenDone = filterTrip(rows, query, cats, false).length - visible.length
 
   // Someone cancelled the trip: leave the screen for everyone following it.
   const seen = useRef(false)
@@ -66,17 +78,25 @@ export function TripScreen() {
     void repo.setTripState(sessions, 'SHOPPING')
     snack(t('auto_started'))
   }
+  const hold = (r: TripItem) => {
+    setSettling(s => new Set(s).add(r.key))
+    clearTimeout(settleTimer.current)
+    settleTimer.current = setTimeout(() => setSettling(new Set()), SETTLE_MS)
+  }
+  const mark = (r: TripItem, to: ItemState) => {
+    ensureShopping()
+    buzz()
+    hold(r)
+    void repo.setItemState(partOf(r), r.item.id, to)
+    if (to !== 'NOT_PICKED') {
+      snack(`${r.item.name} · ${t(to === 'PICKED' ? 'in_cart' : 'didnt_find')}`, {
+        label: t('undo'), run: () => void repo.setItemState(partOf(r), r.item.id, r.state, r.pickedQty, r.pickedAt),
+      })
+    }
+  }
   const buzz = () => navigator.vibrate?.(12)
-  const tap = (r: TripItem) => {
-    ensureShopping()
-    buzz()
-    void repo.setItemState(partOf(r), r.item.id, onTap(r.state))
-  }
-  const notFound = (r: TripItem) => {
-    ensureShopping()
-    buzz()
-    void repo.setItemState(partOf(r), r.item.id, onToggleNotFound(r.state))
-  }
+  const tap = (r: TripItem) => mark(r, onTap(r.state))
+  const notFound = (r: TripItem) => mark(r, onToggleNotFound(r.state))
   const noNeed = (r: TripItem) => {
     void repo.setNoNeed(r.listId, r.item.id, true)
     void repo.setItemState(partOf(r), r.item.id, 'NOT_PICKED')
@@ -89,12 +109,19 @@ export function TripScreen() {
   const emojisUnique = new Set(loaded.map(x => x.list!.emoji)).size === loaded.length
   const badgeOf = (id: string) => { const l = listOf(id); return l ? (emojisUnique ? l.emoji : l.name) : undefined }
 
+  const row = (r: TripItem) => (
+    <TripRow key={r.key} row={r} enabled={state === 'SHOPPING'} listEmoji={multi ? badgeOf(r.listId) : undefined}
+      onTap={() => tap(r)} onMore={() => setActionsFor(r)} />
+  )
+
   return (
     <div className="screen">
       <TopBar
         back
         title={title}
-        subtitle={<span data-testid="session_store_name">{lead.storeName ?? t('default_order')}</span>}
+        subtitle={state !== 'FINISHED' && stores.length > 0
+          ? <button className="store-switch" onClick={() => setDialog('store')} data-testid="session_store_name">🏪 {lead.storeName ?? t('which_store')}<Icon name="expand" /></button>
+          : <span data-testid="session_store_name">{lead.storeName ?? t('default_order')}</span>}
         actions={<>
           {state !== 'FINISHED' && (
             <Menu testId="session_menu" items={[
@@ -127,9 +154,6 @@ export function TripScreen() {
             <input className="input search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('search_items')} data-testid="session_search" type="search" />
           </div>
           <div className="chips">
-            <button className={`chip${settings.leftOnly ? ' on' : ''}`} onClick={() => updateSettings({ leftOnly: !settings.leftOnly })} data-testid="chip_left_only">
-              {settings.leftOnly && '✓ '}{t('left_only')} ({p.remaining})
-            </button>
             {present.map(c => (
               <button key={c} className={`chip${cats.has(c) ? ' on' : ''}`} data-testid={`filter_${c}`} onClick={() => setCats(s => {
                 const n = new Set(s)
@@ -149,20 +173,27 @@ export function TripScreen() {
           </div>
         )}
         {p.total === 0 && <EmptyState emoji="🛒" title={t('trip_empty_title')} body={t('trip_empty_body')} />}
-        {groups.length === 0 && p.remaining > 0 && <EmptyState emoji="🔍" title={t('no_matches')} />}
+        {matching.length === 0 && p.total > 0 && <EmptyState emoji="🔍" title={t('no_matches')} />}
         {groups.map(g => (
           <section key={g.category}>
             <CategoryHeader category={g.category} count={g.items.length} folded={folded.has(g.category)} onToggle={() => toggleFold(g.category)} />
-            {!folded.has(g.category) && g.items.map(r => (
-              <TripRow key={r.key} row={r} enabled={state === 'SHOPPING'} listEmoji={multi ? badgeOf(r.listId) : undefined}
-                onTap={() => tap(r)} onNotFound={() => notFound(r)} onMore={() => setActionsFor(r)} />
-            ))}
+            {!folded.has(g.category) && g.items.map(row)}
           </section>
         ))}
-        {hiddenDone > 0 && (
-          <button className="btn text" style={{ width: '100%', marginTop: 8 }} onClick={() => updateSettings({ leftOnly: false })} data-testid="show_hidden">
-            {t('done_hidden', hiddenDone)}
-          </button>
+        {missing.length > 0 && (
+          <section data-testid="missing_section">
+            <div className="collapse-header"><span>🔍 {t('didnt_find')} · {missing.length}</span></div>
+            {missing.map(row)}
+          </section>
+        )}
+        {cart.length > 0 && (
+          <section data-testid="cart_section">
+            <button className="collapse-header" onClick={() => toggleFold('cart_open')} aria-expanded={cartOpen} data-testid="cart_toggle">
+              <span>🛒 {t('in_cart')} · {cart.length}</span>
+              <Icon name="expand" className={cartOpen ? 'rot' : ''} />
+            </button>
+            {cartOpen && cart.map(row)}
+          </section>
         )}
       </div>
 
@@ -196,6 +227,7 @@ export function TripScreen() {
         <TookLessDialog row={tookFor} unitLabel={unit(tookFor.item.unit)} onClose={() => setTookFor(null)} onSave={q => {
           const full = q >= tookFor.item.quantity
           ensureShopping()
+          hold(tookFor)
           void repo.setItemState(partOf(tookFor), tookFor.item.id, 'PICKED', full ? null : q, tookFor.pickedAt)
           setTookFor(null)
         }} />
@@ -217,7 +249,7 @@ export function TripScreen() {
         }} />
       )}
       {dialog === 'store' && (
-        <StorePicker stores={stores} currentId={lead.storeId} onClose={() => setDialog(null)} onPick={s => { void repo.changeTripStore(sessions, s); setDialog(null) }} />
+        <StorePicker stores={stores} currentId={lead.storeId} onClose={() => setDialog(null)} onPick={s => { void repo.changeTripStore(sessions, s); updateSettings({ lastStoreId: s?.id ?? null }); setDialog(null) }} />
       )}
       {dialog === 'cancel' && (
         <Dialog title={t('cancel_session')} onClose={() => setDialog(null)} actions={<>
@@ -236,8 +268,8 @@ export function TripScreen() {
   )
 }
 
-function TripRow({ row, enabled, listEmoji, onTap, onNotFound, onMore }: {
-  row: TripItem; enabled: boolean; listEmoji?: string; onTap: () => void; onNotFound: () => void; onMore: () => void
+function TripRow({ row, enabled, listEmoji, onTap, onMore }: {
+  row: TripItem; enabled: boolean; listEmoji?: string; onTap: () => void; onMore: () => void
 }) {
   const { t, amount } = useI18n()
   const picked = row.state === 'PICKED'
@@ -259,7 +291,6 @@ function TripRow({ row, enabled, listEmoji, onTap, onNotFound, onMore }: {
           <div className="small" style={{ color: nf ? 'var(--error)' : 'var(--on-surface-v)' }} data-testid={`detail_${item.name}`}>{detail}</div>
         </div>
       </div>
-      <IconButton icon="searchOff" label={t('didnt_find')} on={nf} onClick={onNotFound} testId={`notfound_${item.name}`} />
       <IconButton icon="more" label={t('item_actions')} onClick={onMore} testId={`more_${item.name}`} />
       {item.note.trim() && <div className="trip-note" onClick={onTap} data-testid={`trip_note_${item.name}`}>📝 {item.note.trim()}</div>}
     </div>

@@ -148,13 +148,12 @@ export function tripItems(parts: { session: ShoppingSession; items: GroceryItem[
   )
 }
 
-export function filterTrip(rows: TripItem[], query: string, categories: Set<Category>, leftOnly: boolean): TripItem[] {
+export function filterTrip(rows: TripItem[], query: string, categories: Set<Category>): TripItem[] {
   const q = normalize(query)
   return rows.filter(
     r =>
       (!q || normalize(r.item.name).includes(q)) &&
-      (categories.size === 0 || categories.has(r.item.category)) &&
-      (!leftOnly || r.state === 'NOT_PICKED'),
+      (categories.size === 0 || categories.has(r.item.category)),
   )
 }
 

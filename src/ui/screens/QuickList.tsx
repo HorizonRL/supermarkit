@@ -1,20 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useApp, useFrequent, useItems, useLists } from '../../data/hooks'
+import { bestList } from '../../data/launch'
 import { clearSharedText, sharedText } from '../../data/sharedText'
 import { parseMessage } from '../../domain/message'
 import { resolveItem } from '../../domain/suggestions'
 import { useI18n } from '../../i18n'
-import { categoryEmoji, type ShoppingList } from '../../model'
+import { categoryEmoji } from '../../model'
 import { TopBar, useSnackbar } from '../components/common'
 import { Icon } from '../components/icons'
 import { Loading } from './Home'
 
 const NEW = 'new'
-
-/** The list a message most likely belongs to: one shared with someone, most recently used first. */
-const bestList = (lists: ShoppingList[]) =>
-  [...lists].sort((a, b) => Number(b.memberEmails.length > 1) - Number(a.memberEmails.length > 1) || b.updatedAt - a.updatedAt)[0]
 
 /** Write or paste a request in plain words ("היי תקנה חלב ולחם") and get it as list items, in one tap. */
 export function QuickListScreen() {

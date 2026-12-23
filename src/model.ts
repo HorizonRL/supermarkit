@@ -158,8 +158,10 @@ export interface AppSettings {
   theme: ThemeMode
   language: Language
   showStopwatch: boolean
-  /** In a trip, show only what's still left to pick. */
-  leftOnly: boolean
+  /** The store of the last trip; the next one starts there. */
+  lastStoreId: string | null
+  /** The list last opened on this device; the app opens on it. */
+  lastListId: string | null
   /** What finishing a trip does to bought items; remembered from the last trip. */
   finishMode: 'noNeed' | 'remove' | 'keep'
   /** The one-time tip about swiping items has been dismissed. */

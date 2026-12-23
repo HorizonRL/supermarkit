@@ -171,10 +171,9 @@ describe('trips', () => {
     expect(p).toMatchObject({ total: 5, picked: 2, notFound: 1, done: 3, remaining: 2 })
     expect(p.fraction).toBeCloseTo(0.6)
   })
-  it('filters by name, type and only what is left', () => {
-    expect(filterTrip(rows, 'ban', new Set(), false).map(r => r.item.name)).toEqual(['Bananas'])
-    expect(filterTrip(rows, '', new Set(['produce']), false)).toHaveLength(2)
-    expect(filterTrip(rows, '', new Set(), true).map(r => r.item.name).sort()).toEqual(['Bananas', 'Soap'])
+  it('filters by name and type', () => {
+    expect(filterTrip(rows, 'ban', new Set()).map(r => r.item.name)).toEqual(['Bananas'])
+    expect(filterTrip(rows, '', new Set(['produce']))).toHaveLength(2)
   })
   it('merges several lists into one trip', () => {
     const s2 = session({ listId: 'L2', itemStates: { x: 'PICKED' } })

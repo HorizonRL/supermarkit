@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { noteLaunch } from './data/launch'
 import { captureSharedText } from './data/sharedText'
 import './styles.css'
 
@@ -13,6 +14,7 @@ if (canonical && location.origin !== canonical) {
   location.replace(`${canonical}/${location.search}${location.hash}`)
 } else {
   captureSharedText()
+  noteLaunch()
   render()
 }
 

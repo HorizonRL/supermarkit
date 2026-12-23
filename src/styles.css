@@ -241,7 +241,7 @@ textarea.input:focus { padding: 12px 13px; }
 }
 .snackbar .msg { flex: 1; font-size: 14px; }
 .snackbar button { border: 0; background: none; color: var(--primary-c); font-weight: 600; padding: 8px; }
-:root[data-theme='dark'] .snackbar button { color: var(--primary); }
+:root[data-theme='dark'] .snackbar button { color: #1b6b3a; }
 
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 48px 32px; }
 .empty .big { width: 96px; height: 96px; border-radius: 50%; background: var(--primary-c); display: grid; place-items: center; font-size: 44px; }
@@ -340,9 +340,6 @@ body { font-size: 17px; }
 .cards { padding-bottom: 110px; }
 
 /* ---------- Price comparison ---------- */
-.price-cta { margin: 8px 12px; width: calc(100% - 24px); display: flex; align-items: center; gap: 12px; padding: 14px; border: 0; border-radius: 16px;
-  background: var(--tertiary-c); color: var(--on-tertiary-c); text-align: start; }
-.price-cta .chev { fill: currentColor; }
 .chain-card { padding: 14px 16px; }
 .chain-card.best { outline: 2px solid var(--primary); background: color-mix(in srgb, var(--primary-c) 40%, var(--c-low)); }
 .chain-card .rank { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--c-highest); flex: none; }
@@ -383,3 +380,7 @@ textarea#item_note { min-height: 76px; }
 .message-item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 4px; border: 0; background: none; text-align: start; }
 .message-item svg { width: 24px; height: 24px; fill: var(--primary); flex: none; }
 .message-item.off { opacity: .5; text-decoration: line-through; }
+
+/* The trip's store, tappable */
+.store-switch { border: 0; background: none; padding: 2px 0; color: inherit; font: inherit; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.store-switch svg { width: 18px; height: 18px; fill: currentColor; }

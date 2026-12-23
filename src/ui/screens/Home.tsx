@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp, useLists } from '../../data/hooks'
+import { homeList, launch, TRIP_FRESH_MS } from '../../data/launch'
+import { useSettings } from '../../data/settings'
 import { useI18n } from '../../i18n'
 import type { ShoppingList } from '../../model'
 import { Avatar, EmptyState, IconButton, Sheet, TopBar } from '../components/common'
 import { Icon } from '../components/icons'
-import { StartTripDialog, tripPath } from './StartTrip'
+import { StartTripDialog, tripPath, useStartTrip } from './StartTrip'
 
 export const LIST_EMOJIS = ['🛒', '🥦', '🍎', '🎉', '🍖', '🏠', '🍼', '🐾', '💊', '🧺', '🍷', '☕']
 
@@ -15,7 +17,27 @@ export function HomeScreen() {
   const nav = useNavigate()
   const lists = useLists()
   const [creating, setCreating] = useState(false)
-  const [startFor, setStartFor] = useState<string[] | null>(null)
+  const [several, setSeveral] = useState(false)
+  const { start, starting } = useStartTrip()
+  const { lastListId } = useSettings()
+
+  // Just opened: go straight to my running trip, or to the list. This screen stays one step back.
+  const [opening, setOpening] = useState(launch.pending)
+  useEffect(() => {
+    if (!launch.pending || !lists) return
+    launch.pending = false
+    const open = async () => {
+      const trip = await repo.myActiveTrip(lists, Date.now() - TRIP_FRESH_MS)
+      const list = homeList(lists, lastListId)
+      const stillHere = /^#?\/?$/.test(location.hash)
+      if (stillHere && trip) nav(tripPath(trip.listId, trip.sessionId))
+      else if (stillHere && list) nav(`/list/${list.id}`)
+      setOpening(false)
+    }
+    void open()
+  }, [lists, lastListId, nav, repo])
+
+  if (opening) return <div className="screen"><Loading /></div>
 
   return (
     <div className="screen">
@@ -40,11 +62,11 @@ export function HomeScreen() {
         {lists && lists.length > 0 && (
           <div className="cards">
             {lists.map(l => (
-              <ListCard key={l.id} list={l} onOpen={() => nav(`/list/${l.id}`)}
-                onShop={() => (l.activeSessionId ? nav(tripPath(l.id, l.activeSessionId)) : setStartFor([l.id]))} />
+              <ListCard key={l.id} list={l} starting={starting === l.id} onOpen={() => nav(`/list/${l.id}`)}
+                onShop={() => (l.activeSessionId ? nav(tripPath(l.id, l.activeSessionId)) : void start(l.id))} />
             ))}
             {lists.length > 1 && (
-              <button className="btn outline block" onClick={() => setStartFor([])} data-testid="shop_several">
+              <button className="btn outline block" onClick={() => setSeveral(true)} data-testid="shop_several">
                 <Icon name="cart" />{t('shop_several')}
               </button>
             )}
@@ -64,12 +86,12 @@ export function HomeScreen() {
           }}
         />
       )}
-      {startFor && <StartTripDialog initialListIds={startFor} onClose={() => setStartFor(null)} />}
+      {several && <StartTripDialog initialListIds={[]} onClose={() => setSeveral(false)} />}
     </div>
   )
 }
 
-function ListCard({ list, onOpen, onShop }: { list: ShoppingList; onOpen: () => void; onShop: () => void }) {
+function ListCard({ list, starting, onOpen, onShop }: { list: ShoppingList; starting: boolean; onOpen: () => void; onShop: () => void }) {
   const { plural, t } = useI18n()
   const shopping = list.activeSessionId != null
   return (
@@ -88,8 +110,8 @@ function ListCard({ list, onOpen, onShop }: { list: ShoppingList; onOpen: () => 
         )}
         <Icon name="chevron" className="chev flip-svg" />
       </div>
-      <button className={`btn block ${shopping ? 'accent' : 'tonal'}`} onClick={onShop} data-testid={shopping ? `shopping_now_${list.name}` : `shop_${list.name}`}>
-        <Icon name="cart" />{shopping ? t('continue_shopping') : t('go_shopping')}
+      <button className={`btn block ${shopping ? 'accent' : 'tonal'}`} onClick={onShop} disabled={starting} data-testid={shopping ? `shopping_now_${list.name}` : `shop_${list.name}`}>
+        <Icon name="cart" />{starting ? t('starting') : shopping ? t('continue_shopping') : t('go_shopping')}
       </button>
     </div>
   )

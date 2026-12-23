@@ -45,6 +45,25 @@ export function useItems(listId: string | null) {
   return useLive<GroceryItem[]>(listId ? cb => repo.watchItems(listId, cb) : null, [repo, listId])
 }
 
+/** Keeps the screen from turning off while [on]; the browser drops the lock when the app is hidden, so it's taken again on return. */
+export function useScreenOn(on: boolean) {
+  useEffect(() => {
+    if (!on || !('wakeLock' in navigator)) return
+    let lock: WakeLockSentinel | null = null
+    let ended = false
+    const take = async () => {
+      if (document.visibilityState !== 'visible') return
+      // Refused e.g. in battery saver: the screen just behaves as usual.
+      const l = await navigator.wakeLock.request('screen').catch(() => null)
+      if (ended) void l?.release()
+      else lock = l
+    }
+    void take()
+    document.addEventListener('visibilitychange', take)
+    return () => { ended = true; document.removeEventListener('visibilitychange', take); void lock?.release() }
+  }, [on])
+}
+
 export function useStores() {
   const { repo, user } = useApp()
   return useLive<Store[]>(cb => repo.watchStores(cb), [repo, user.uid])
