@@ -10,6 +10,7 @@ import { useI18n } from './i18n'
 import type { AppUser } from './model'
 import { SnackbarHost } from './ui/components/common'
 import { Icon, type IconName } from './ui/components/icons'
+import { ConnectScreen } from './ui/screens/Connect'
 import { HomeScreen } from './ui/screens/Home'
 import { ListEditorScreen } from './ui/screens/ListEditor'
 import { PricesScreen } from './ui/screens/Prices'
@@ -109,6 +110,7 @@ export function App() {
               <Route path="/stores" element={<Tabs><StoresScreen tab /></Tabs>} />
               <Route path="/spending" element={<Tabs><SpendingScreen /></Tabs>} />
               <Route path="/add" element={<QuickListScreen />} />
+              <Route path="/connect/:request?" element={<ConnectScreen />} />
               <Route path="/settings" element={<SettingsScreen />} />
               <Route path="/stores/:storeId" element={<StoreEditorScreen />} />
               <Route path="/list/:listId" element={<ListEditorScreen />} />

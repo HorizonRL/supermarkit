@@ -14,6 +14,11 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
+    // AI assistants a person connected (see connector/). Only they can see or remove them.
+    match /connections/{uid}/apps/{appId} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
     // Which list voice items go to; read by the Keep bridge (admin) by email.
     match /voiceSettings/{email} {
       allow read, write: if signedIn() && myEmail() == email;

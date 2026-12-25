@@ -23,6 +23,7 @@ The original Android app (Kotlin, Jetpack Compose) is kept in git history at the
 - **Price comparison:** see what a list costs at Shufersal, Rami Levy, Yochananof, Osher Ad, Carrefour / Yeinot Bitan and Tiv Taam, cheapest first. Prices come from the files every chain must publish under Israel's Price Transparency Law: a daily job (`scripts/prices/build_index.py`) samples 15 branches per chain and takes each product's median price. Items are matched to products automatically (loose produce per kg at each chain; staples like milk get sensible defaults), and you can pin the exact product for any item. Promotions aren't included.
 - **Settings:** theme (light / dark / system), language (English / עברית, full RTL), stopwatch, sharing purchases with Diners, and the Google Home *voice list*.
 - **Purchase receipts (for Diners):** when a trip finishes, one read-only receipt per list is saved in `receipts/{listId}_{sessionId}`. It holds what was actually picked (with the amount taken), the store and the shopper, and only that list's members can read it. Diners (a separate meal-planning app) uses receipts to offer the purchase to its kitchen inventory. SuperMarkit doesn't depend on Diners. Turn it off in Settings → *Share purchases with Diners*.
+- **AI assistants:** connect Claude (including Claude Duet), or another assistant that supports MCP such as Meta's Muse, in Settings, then ask it to add groceries or tell you what's needed. It needs the connector in [`connector/`](connector/README.md); the option is hidden until its address is set.
 - **Google Home:** "Hey Google, add milk to my shopping list" adds the item through Google Keep. It needs the bridge in [`keep-bridge/`](keep-bridge/README.md).
 
 ## Run locally (Firebase Emulator Suite)
@@ -38,6 +39,8 @@ npm run dev            # http://localhost:5173, in another
 npm test               # domain logic: parsing, catalog, suggestions, trips, spending
 npm run test:emulator  # security rules + Firestore repository, against the emulator (needs Java)
 ```
+
+The connector has its own tests: `npm install && npm test` in `connector/`.
 
 ## Use a real Firebase project
 1. Create a Firebase project and add a **Web app**.
@@ -66,4 +69,5 @@ Set `VITE_CANONICAL_ORIGIN` to the Hosting URL: copies served elsewhere (the `we
 - `src/data/`: Firebase setup, the Firestore repository, React hooks, settings, picture search, voice inbox
 - `src/ui/`: components and screens
 - `firestore.rules`: access control. Only verified members of a list can read or write it, its items and its trips; ownership can't be changed. Stores and history are private to each user.
+- `connector/`: the MCP server for AI assistants (Cloudflare Worker); it reuses `src/domain/`
 - `keep-bridge/`: the Google Keep → SuperMarkIt bridge (Python)

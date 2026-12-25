@@ -384,3 +384,7 @@ textarea#item_note { min-height: 76px; }
 /* The trip's store, tappable */
 .store-switch { border: 0; background: none; padding: 2px 0; color: inherit; font: inherit; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .store-switch svg { width: 18px; height: 18px; fill: currentColor; }
+
+/* What an assistant may do, on the approval page */
+.grant { display: flex; align-items: flex-start; gap: 12px; }
+.grant svg { width: 22px; height: 22px; flex: none; fill: var(--primary); }

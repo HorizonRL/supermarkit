@@ -3,7 +3,7 @@ import {
   type DocumentSnapshot, FieldPath, type Firestore, getDocs, increment, limit, onSnapshot, orderBy, query,
   type Query, runTransaction, setDoc, updateDoc, where, writeBatch, deleteDoc,
 } from 'firebase/firestore'
-import { normalize } from '../domain/catalog'
+import { frequentKey, itemData, itemFrom, listFrom, num, str, strings, strOrNull } from '../domain/stored'
 import { findDuplicate, mergeItems } from '../domain/suggestions'
 import { type FinishMode, finishPlan, progress, receiptItems, stopwatchAfter, type TripItem } from '../domain/session'
 import {
@@ -18,6 +18,13 @@ export interface AddResult {
   names: string[]
   /** Names that were already on the list (their amount was updated instead). */
   merged: string[]
+}
+
+/** An assistant (Claude, Muse...) the user let into their lists. */
+export interface Connection {
+  id: string
+  app: string
+  createdAt: number
 }
 
 /** Thrown when some of the lists picked for a new trip are already being shopped. */
@@ -45,50 +52,13 @@ function firstOf<T>(watch: (cb: (v: T) => void) => Unsubscribe, fallback: T, ms 
   })
 }
 
-const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-const num = (v: unknown, d = 0): number => (typeof v === 'number' ? v : d)
 const numOrNull = (v: unknown): number | null => (typeof v === 'number' ? v : null)
-const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d)
-const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null)
 
 const ITEM_STATES: ItemState[] = ['NOT_PICKED', 'PICKED', 'NOT_FOUND']
 const SESSION_STATES: SessionState[] = ['PREPARE', 'SHOPPING', 'FINISHED']
 
-export function toList(d: DocumentSnapshot): ShoppingList {
-  const x = d.data() ?? {}
-  const names: Record<string, string> = {}
-  for (const [k, v] of Object.entries((x.memberNames as Record<string, unknown>) ?? {})) if (typeof v === 'string') names[k] = v
-  return {
-    id: d.id,
-    name: str(x.name),
-    emoji: str(x.emoji, '🛒'),
-    ownerId: str(x.ownerId),
-    ownerEmail: str(x.ownerEmail),
-    memberEmails: strings(x.memberEmails),
-    memberNames: names,
-    itemCount: Math.max(0, num(x.itemCount)),
-    activeSessionId: strOrNull(x.activeSessionId),
-    createdAt: num(x.createdAt),
-    updatedAt: num(x.updatedAt),
-  }
-}
-
-export function toItem(d: DocumentSnapshot): GroceryItem {
-  const x = d.data() ?? {}
-  return {
-    id: d.id,
-    name: str(x.name),
-    category: toCategory(x.category),
-    quantity: num(x.quantity, 1),
-    unit: toUnit(x.unit),
-    picture: strOrNull(x.picture),
-    addedBy: str(x.addedBy),
-    createdAt: num(x.createdAt),
-    noNeed: x.noNeed === true,
-    barcode: strOrNull(x.barcode),
-    note: str(x.note),
-  }
-}
+export const toList = (d: DocumentSnapshot): ShoppingList => listFrom(d.id, d.data() ?? {})
+export const toItem = (d: DocumentSnapshot): GroceryItem => itemFrom(d.id, d.data() ?? {})
 
 export function toSession(listId: string, d: DocumentSnapshot): ShoppingSession {
   const x = d.data() ?? {}
@@ -136,16 +106,6 @@ function numbers(x: unknown): Record<string, number> {
   return out
 }
 
-const itemData = (i: GroceryItem) => ({
-  name: i.name, nameLower: i.name.toLowerCase(), category: i.category, quantity: i.quantity, unit: i.unit,
-  picture: i.picture, addedBy: i.addedBy, createdAt: i.createdAt, noNeed: i.noNeed, barcode: i.barcode, note: i.note.trim().slice(0, NOTE_MAX),
-})
-
-/** Longest note kept on an item. */
-export const NOTE_MAX = 500
-
-const frequentKey = (name: string) => normalize(name).replace(/[/.#[\]$]/g, '_').slice(0, 100)
-
 /**
  * Firestore layout:
  *  lists/{listId}                      name, emoji, ownerId, memberEmails[], memberNames{}, itemCount, activeSessionId
@@ -155,6 +115,7 @@ const frequentKey = (name: string) => normalize(name).replace(/[/.#[\]$]/g, '_')
  *  users/{uid}/stores/{storeId}        name, categoryOrder, itemOrder{}
  *  users/{uid}/frequent/{key}          name, category, unit, picture, count
  *  voiceSettings/{email}               listId (read by the Keep bridge)
+ *  connections/{uid}/apps/{id}         app, status, createdAt (assistants the user connected; see connector/)
  */
 export class ShoppingRepo {
   constructor(
@@ -544,5 +505,19 @@ export class ShoppingRepo {
 
   async setVoiceListId(listId: string | null) {
     await queued(setDoc(this.voiceRef(), { listId, updatedAt: this.now() }))
+  }
+
+  // ---------- Connected assistants (see connector/) ----------
+  private connections = () => collection(this.db, 'connections', this.me().uid, 'apps')
+
+  watchConnections(cb: (c: Connection[]) => void): Unsubscribe {
+    return this.watchQuery(query(this.connections(), where('status', '==', 'active')),
+      d => ({ id: d.id, app: str(d.get('app')), createdAt: num(d.get('createdAt')) }),
+      rows => cb(rows.sort((a, b) => b.createdAt - a.createdAt)))
+  }
+
+  /** Cuts off access at once: the connector checks for this on every request. Waits for the server, so it's really done. */
+  async disconnect(id: string) {
+    await deleteDoc(doc(this.connections(), id))
   }
 }

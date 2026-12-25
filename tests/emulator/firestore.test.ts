@@ -62,6 +62,18 @@ describe('security rules', () => {
     await assertSucceeds(getDocs(collection(bobDb, 'lists', id, 'items')))
   })
 
+  it('lets only the person see and disconnect their assistants', async () => {
+    const path = ['connections', 'alice', 'apps', 'x'] as const
+    await assertSucceeds(setDoc(doc(dbFor(alice), ...path), { app: 'Claude', status: 'active', turn: 1, createdAt: 5 }))
+    await assertFails(getDoc(doc(dbFor(eve), ...path)))
+    await assertFails(setDoc(doc(dbFor(eve), ...path), { app: 'Evil', status: 'active' }))
+    await assertFails(getDoc(doc(dbFor(alice, false), ...path)))
+    const a = repoFor(alice)
+    expect(await first(cb => a.watchConnections(cb))).toEqual([{ id: 'x', app: 'Claude', createdAt: 5 }])
+    await a.disconnect('x')
+    expect((await getDoc(doc(dbFor(alice), ...path))).exists()).toBe(false)
+  })
+
   it('rejects unverified emails', async () => {
     const id = await repoFor(alice).createList('Home', '🏠')
     await assertFails(getDoc(doc(dbFor(alice, false), 'lists', id)))

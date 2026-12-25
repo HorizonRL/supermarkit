@@ -3,7 +3,7 @@ import { mergeTripGroups } from '../domain/spending'
 import type {
   AppUser, FrequentItem, GroceryItem, ShoppingList, ShoppingSession, Store, TripPart, TripRecord,
 } from '../model'
-import type { ShoppingRepo, Unsubscribe } from './repo'
+import type { Connection, ShoppingRepo, Unsubscribe } from './repo'
 
 export interface AppContextValue {
   user: AppUser
@@ -158,6 +158,12 @@ export function useAllTrips(): TripRecord[] | undefined {
 export function useVoiceListId() {
   const { repo, user } = useApp()
   return useLive<string | null>(cb => repo.watchVoiceListId(cb), [repo, user.uid])
+}
+
+/** AI assistants I let into my lists. */
+export function useConnections() {
+  const { repo, user } = useApp()
+  return useLive<Connection[]>(cb => repo.watchConnections(cb), [repo, user.uid])
 }
 
 /** Re-renders every [ms] while [active]; returns the current time. */

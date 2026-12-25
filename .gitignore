@@ -21,3 +21,8 @@ firebase.properties
 *.tsbuildinfo
 .firebase/
 public/prices-dev/
+
+# Connector (Cloudflare Worker)
+.wrangler/
+.dev.vars
+connector/test/firestore.rules

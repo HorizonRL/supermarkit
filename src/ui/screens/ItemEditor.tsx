@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { NOTE_MAX } from '../../data/repo'
+import { NOTE_MAX } from '../../domain/stored'
 import { compressImage, type ImageSuggestion, safePicture, searchImages } from '../../data/images'
 import { findInCatalog } from '../../domain/catalog'
 import { useI18n } from '../../i18n'

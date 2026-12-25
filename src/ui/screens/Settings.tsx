@@ -1,9 +1,11 @@
+import { connectorUrl } from '../../data/connector'
 import { signOut } from '../../data/auth'
 import { isEmulatorMode } from '../../data/firebase'
 import { useApp, useLists, useVoiceListId } from '../../data/hooks'
 import { updateSettings, useSettings } from '../../data/settings'
 import { useI18n } from '../../i18n'
 import type { Language, ThemeMode } from '../../model'
+import { Assistants } from '../components/Assistants'
 import { Avatar, SwitchRow, TopBar } from '../components/common'
 import { Icon } from '../components/icons'
 
@@ -34,6 +36,8 @@ export function SettingsScreen() {
         <div className="section-title">{t('session_settings')}</div>
         <SwitchRow title={t('show_stopwatch')} subtitle={t('show_stopwatch_explain')} checked={s.showStopwatch} onChange={v => updateSettings({ showStopwatch: v })} testId="setting_stopwatch" />
         <SwitchRow title={t('share_receipts')} subtitle={t('share_receipts_explain')} checked={s.shareReceipts} onChange={v => updateSettings({ shareReceipts: v })} testId="setting_share_receipts" />
+
+        {connectorUrl && <Assistants />}
 
         <div className="section-title">{t('google_home')}</div>
         <div className="pad stack">

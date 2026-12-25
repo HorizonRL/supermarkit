@@ -1,0 +1,10 @@
+# SuperMarkIt's connector for AI assistants (a remote MCP server). See README.md.
+name = "supermarkit-connector"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+SITE_URL = "https://supermarkit-b698b.firebaseapp.com"
+FIREBASE_PROJECT_ID = "supermarkit-b698b"
+
+# FIREBASE_API_KEY (a key for the connector only) and TOKEN_SECRET are set with `wrangler secret put`.
