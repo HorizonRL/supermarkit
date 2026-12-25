@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
+import { watchClose } from '../../data/back'
 import { safePicture } from '../../data/images'
 import { formatStopwatch, shoppingElapsedMs, stepFor } from '../../domain/session'
 import { useNow } from '../../data/hooks'
@@ -42,6 +43,7 @@ export function TopBar(props: { title: ReactNode; subtitle?: ReactNode; back?: b
 export function Menu({ items, testId }: { items: (false | { icon?: IconName; label: string; onClick: () => void; testId?: string; danger?: boolean })[]; testId?: string }) {
   const [open, setOpen] = useState(false)
   const { t } = useI18n()
+  useEscape(() => setOpen(false), open)
   return (
     <>
       <IconButton icon="more" label={t('more')} onClick={() => setOpen(true)} testId={testId} />
@@ -50,9 +52,9 @@ export function Menu({ items, testId }: { items: (false | { icon?: IconName; lab
           <div className="menu-catcher" onClick={() => setOpen(false)} />
           <div className="menu" role="menu">
             {items.filter(Boolean).map(i => i && (
-              <button key={i.label} role="menuitem" data-testid={i.testId} onClick={() => { setOpen(false); i.onClick() }}>
+              <button key={i.label} role="menuitem" className={i.danger ? 'danger' : undefined} data-testid={i.testId} onClick={() => { setOpen(false); i.onClick() }}>
                 {i.icon && <Icon name={i.icon} />}
-                <span style={i.danger ? { color: 'var(--error)' } : undefined}>{i.label}</span>
+                <span>{i.label}</span>
               </button>
             ))}
           </div>
@@ -62,12 +64,18 @@ export function Menu({ items, testId }: { items: (false | { icon?: IconName; lab
   )
 }
 
-function useEscape(onClose: () => void) {
+/** Closes what's open with Esc or Android's Back button. */
+function useEscape(onClose: () => void, open = true) {
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    if (!open) return
+    const stop = watchClose(() => close.current())
+    if (stop) return stop
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
     addEventListener('keydown', h)
     return () => removeEventListener('keydown', h)
-  }, [onClose])
+  }, [open])
 }
 
 export function Sheet({ onClose, children, label }: { onClose: () => void; children: ReactNode; label?: string }) {
@@ -161,10 +169,29 @@ export function PictureViewer({ src, name, onClose }: { src: string; name: strin
   )
 }
 
-export function QtyStepper(props: { quantity: number; unit: QtyUnit; onMinus: () => void; onPlus: () => void; testPrefix?: string }) {
+/** How long an amount stays open for changes after the last tap. */
+const AMOUNT_OPEN_MS = 4000
+
+/** An item's amount. Tapping it opens - and + in its place, which close by themselves. */
+export function Amount(props: { quantity: number; unit: QtyUnit; onMinus: () => void; onPlus: () => void; testPrefix?: string }) {
+  const { t, amount } = useI18n()
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const timer = setTimeout(() => setOpen(false), AMOUNT_OPEN_MS)
+    return () => clearTimeout(timer)
+  }, [open, props.quantity])
+  if (open) return <QtyStepper {...props} />
+  return (
+    <button type="button" className="amount" aria-label={`${t('amount')}: ${amount(props.quantity, props.unit)}`} data-testid={`${props.testPrefix}amount`}
+      onClick={e => { e.stopPropagation(); setOpen(true) }} onKeyDown={e => e.stopPropagation()}>{amount(props.quantity, props.unit)}</button>
+  )
+}
+
+function QtyStepper(props: { quantity: number; unit: QtyUnit; onMinus: () => void; onPlus: () => void; testPrefix?: string }) {
   const { t, amount } = useI18n()
   return (
-    <div className="stepper" onClick={e => e.stopPropagation()}>
+    <div className="stepper" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
       <IconButton icon="remove" label={t('decrease')} onClick={props.onMinus} disabled={props.quantity - stepFor(props.unit) <= 0} testId={`${props.testPrefix}minus`} />
       <span className="val" data-testid={`${props.testPrefix}qty`}>{amount(props.quantity, props.unit)}</span>
       <IconButton icon="add" label={t('increase')} onClick={props.onPlus} testId={`${props.testPrefix}plus`} />
@@ -172,18 +199,17 @@ export function QtyStepper(props: { quantity: number; unit: QtyUnit; onMinus: ()
   )
 }
 
-/** A type's heading. With [onToggle] it folds the section: tap to hide or show its items. */
+/** A type's heading: its aisle sign. With [onToggle] it folds the section: tap to hide or show its items. */
 export function CategoryHeader({ category, count, folded, onToggle }: { category: Category; count: number; folded?: boolean; onToggle?: () => void }) {
   const { t, category: label } = useI18n()
   const body = <>
-    <span>{categoryEmoji(category)}</span>
-    <span>{label(category)}</span>
-    <span className="count">· {count}</span>
+    <span className="sign">{label(category)}</span>
+    <span className="count">{count}</span>
   </>
-  if (!onToggle) return <div className="cat-header">{body}</div>
+  if (!onToggle) return <div className="cat-header" data-aisle={category}>{body}</div>
   return (
     <button type="button" className={`cat-header foldable${folded ? ' folded' : ''}`} onClick={onToggle} aria-expanded={!folded}
-      title={t(folded ? 'show_section' : 'hide_section')} data-testid={`fold_${category}`}>
+      data-aisle={category} title={t(folded ? 'show_section' : 'hide_section')} data-testid={`fold_${category}`}>
       {body}
       <Icon name="expand" className="fold-icon" />
     </button>
@@ -205,7 +231,7 @@ export function useFolded(key: string) {
   return [folded, toggle] as const
 }
 
-const AVATAR_COLORS = ['#1b6b3a', '#b45309', '#1d4ed8', '#7c3aed', '#be185d', '#0f766e', '#4d7c0f', '#9a3412']
+const AVATAR_COLORS = ['#0a7848', '#1768ac', '#6a35c9', '#c02a62', '#0b7489', '#3f51b5', '#97590a', '#97288f']
 export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
   let h = 0
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) | 0
@@ -216,10 +242,10 @@ export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
   )
 }
 
-export function EmptyState({ emoji, title, body, children }: { emoji: string; title: string; body?: string; children?: ReactNode }) {
+export function EmptyState({ icon, title, body, children }: { icon: IconName; title: string; body?: string; children?: ReactNode }) {
   return (
     <div className="empty">
-      <div className="big">{emoji}</div>
+      <Icon name={icon} />
       <h3>{title}</h3>
       {body && <div className="muted">{body}</div>}
       {children}
@@ -245,8 +271,8 @@ export function StopwatchBadge({ session }: { session: ShoppingSession }) {
   const running = session.shoppingStartedAt != null
   const now = useNow(running)
   return (
-    <span className={`stopwatch${running ? ' running' : ''}`} title={t('shopping_time')} data-testid="stopwatch">
-      ⏱ {formatStopwatch(shoppingElapsedMs(session, now))}
+    <span className="stopwatch" title={t('shopping_time')} data-testid="stopwatch">
+      <Icon name="timer" />{formatStopwatch(shoppingElapsedMs(session, now))}
     </span>
   )
 }

@@ -10,7 +10,7 @@ The original Android app (Kotlin, Jetpack Compose) is kept in git history at the
 - **"No need" items.** Swipe an item right-to-left to mark it "no need": it stays on the list, grayed out, and is left out of shopping trips. Swipe left-to-right, or tap **Need** in the "Not needed this time" section, to need it again. A household can keep one long list and switch items on and off as they run out. Delete an item from its editor (with Undo).
 - **Items** have a type, name, amount (with a unit) and a picture: upload a photo (compressed and stored inline), paste an image URL, or pick a web suggestion (Wikimedia Commons and Open Food Facts, no API key needed).
 - **Sharing:** invite people by their Google account email. Members can edit the list. Only the owner can delete it; other members can leave it.
-- **Open and do.** The app opens on the trip you're in the middle of, or on the list you last used (all lists are one step back). *Start shopping* begins right away in the store you last used; tap the store's name to change it.
+- **Open and do.** The app opens on the trip you're in the middle of, or on the list you last used (all lists are one step back). *Start shopping* begins right away in the store you last used; tap the store's name to change it. Android's Back button steps through the screens, closes open sheets and menus, and asks for a second press before it leaves the app.
 - **Shopping trips** go shopping → finished, and everyone on the list sees them update live. The screen stays on while shopping.
   - Mark items *picked* or *didn't find*. The progress counts both as done ("7 of 10 done").
   - Nothing is ever blocked: a trip can be paused (*Back to prepare*), and tapping an item resumes it.

@@ -29,7 +29,7 @@ export function Assistants() {
   return (
     <>
       <div className="section-title">{t('assistants')}</div>
-      <div className="pad stack" data-testid="assistants">
+      <div className="panel"><div className="setting" data-testid="assistants">
         <div className="muted small">{t('assistants_explain')}</div>
         {connections?.map(c => (
           <div key={c.id} className="row-flex" data-testid="connection">
@@ -42,7 +42,7 @@ export function Assistants() {
         ))}
         <a className="btn tonal" href={addToClaudeUrl} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }} data-testid="connect_claude">{t('connect_claude')}</a>
         <button className="btn outline" onClick={() => void makeKey()} disabled={busy} data-testid="connect_other">{t('connect_other')}</button>
-      </div>
+      </div></div>
       {key && (
         <Dialog title={t('connect_other')} onClose={() => setKey(null)} testId="key_dialog"
           actions={<button className="btn" onClick={() => setKey(null)} data-testid="key_done">{t('done')}</button>}>

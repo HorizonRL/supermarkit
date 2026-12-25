@@ -15,14 +15,13 @@ export function TripCard({ s, label, onOpen }: { s: ShoppingSession; label?: str
       <div className="grow">
         {label && <div className="title">{label}</div>}
         <div className={label ? 'muted' : 'title'}>{dateTime(s.finishedAt ?? s.startedAt)}</div>
+        <div className="muted small">{[s.storeName, s.startedByName].filter(Boolean).join(', ')}</div>
         <div className="muted small">
-          {s.storeName ? `${s.storeName} · ` : ''}{s.startedByName}
-          {s.shoppingElapsedMs > 0 ? ` · ⏱ ${formatStopwatch(s.shoppingElapsedMs)}` : ''}
+          {t('history_counts', s.pickedCount, s.totalCount, s.notFoundCount)}{s.shoppingElapsedMs > 0 ? `, ${formatStopwatch(s.shoppingElapsedMs)}` : ''}
         </div>
-        <div className="muted small">{t('history_counts', s.pickedCount, s.totalCount, s.notFoundCount)}</div>
         {s.group.length > 1 && <div className="tag">{t('combined_trip')}</div>}
       </div>
-      <div style={{ fontWeight: 600, fontSize: 17 }} data-testid="trip_price">{s.price != null ? price(s.price) : '—'}</div>
+      <div className="price" data-testid="trip_price">{s.price != null ? price(s.price) : '—'}</div>
     </div>
   )
 }
@@ -38,13 +37,13 @@ export function HistoryScreen() {
     <div className="screen">
       <TopBar back title={t('history_of', list ? `${list.emoji} ${list.name}` : '')} />
       <div className="content">
-        {history && sorted.length === 0 && <EmptyState emoji="🧾" title={t('no_history_title')} body={t('no_history_body')} />}
+        {history && sorted.length === 0 && <EmptyState icon="receipt" title={t('no_history_title')} body={t('no_history_body')} />}
         {sorted.length > 0 && (
           <div className="cards" style={{ paddingBottom: 24 }}>
-            <div className="card" style={{ background: 'var(--primary-c)', color: 'var(--on-primary-c)' }}>
+            <div className="card">
               <div className="grow">
-                <div className="small">{t('total_spent')}</div>
-                <div style={{ fontSize: 26, fontWeight: 600 }} data-testid="history_total">{price(total)}</div>
+                <div className="muted small">{t('total_spent')}</div>
+                <div className="num" style={{ fontSize: 28, fontWeight: 700 }} data-testid="history_total">{price(total)}</div>
               </div>
               <div>{plural('trips_count', sorted.length)}</div>
             </div>
@@ -73,7 +72,7 @@ export function TripsScreen() {
             {lists.map(l => <button key={l.id} className={`chip${filter === l.id ? ' on' : ''}`} onClick={() => setFilter(l.id)}>{l.emoji} {l.name}</button>)}
           </div>
         )}
-        {trips && shown.length === 0 && <EmptyState emoji="🧾" title={t('no_history_title')} body={t('no_history_body')} />}
+        {trips && shown.length === 0 && <EmptyState icon="receipt" title={t('no_history_title')} body={t('no_history_body')} />}
         <div className="cards" style={{ paddingBottom: 24 }}>
           {shown.sort((a, b) => tripTime(b) - tripTime(a)).map(r => (
             <TripCard key={`${r.listId}/${r.session.id}`} s={r.session} label={`${r.listEmoji} ${r.listName}`} />

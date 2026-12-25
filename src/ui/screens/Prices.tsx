@@ -29,9 +29,9 @@ export function PricesScreen() {
     <div className="screen">
       <TopBar back title={t('compare_prices')} subtitle={list ? `${list.emoji} ${list.name}` : ''} />
       <div className="content">
-        {error ? <EmptyState emoji="📡" title={t('prices_unavailable')} body={t('prices_unavailable_body')} />
+        {error ? <EmptyState icon="searchOff" title={t('prices_unavailable')} body={t('prices_unavailable_body')} />
           : !index || !items ? <Loading />
-          : needed.length === 0 ? <EmptyState emoji="🧾" title={t('prices_empty')} />
+          : needed.length === 0 ? <EmptyState icon="receipt" title={t('prices_empty')} />
           : (
             <>
               <div className="cards" style={{ paddingBottom: 8 }}>
@@ -42,7 +42,7 @@ export function PricesScreen() {
                       <div className="title">{c.chain.name}</div>
                       <div className="muted small">
                         {rank === 0 ? t('cheapest') : t('more_than_cheapest', price(c.total - cheapest), Math.round(((c.total - cheapest) / cheapest) * 100))}
-                        {c.estimated > 0 && ` · ${t('estimated_n', c.estimated)}`}
+                        {c.estimated > 0 && `, ${t('estimated_n', c.estimated)}`}
                       </div>
                     </div>
                     <div className="chain-total" data-testid={`total_${c.chain.id}`}>₪{price(c.total)}</div>
@@ -52,10 +52,10 @@ export function PricesScreen() {
               <p className="hint">{t('prices_note', date(new Date(index.updated).getTime()))}</p>
 
               <div className="section-title">{t('prices_items')}</div>
-              {quotes.map(q => (
+              <div className="panel">{quotes.map(q => (
                 <QuoteRow key={q.item.id} q={q} index={index} open={open === q.item.id}
                   onToggle={() => setOpen(open === q.item.id ? null : q.item.id)} onPick={() => setPicking(q.item)} />
-              ))}
+              ))}</div>
             </>
           )}
       </div>
@@ -72,11 +72,11 @@ function QuoteRow({ q, index, open, onToggle, onPick }: { q: ItemQuote; index: P
   return (
     <div className="quote">
       <button className="row" onClick={onToggle} aria-expanded={open} data-testid={`quote_${q.item.name}`}>
-        <ItemThumb picture={q.item.picture} category={q.item.category} size={44} />
+        {q.item.picture && <ItemThumb picture={q.item.picture} category={q.item.category} size={44} />}
         <div className="grow">
-          <div className="name">{q.item.name} <span className="muted small">· {amount(q.item.quantity, q.item.unit)}</span></div>
+          <div className="name">{q.item.name} <span className="muted small">{amount(q.item.quantity, q.item.unit)}</span></div>
           <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {q.product ? (q.chosen ? '📌 ' : '') + (loose ? t('loose_by_weight') : q.product.name) : t('no_product_found')}
+            {q.product ? (loose ? t('loose_by_weight') : q.product.name) : t('no_product_found')}
           </div>
         </div>
         <div style={{ textAlign: 'end' }}>

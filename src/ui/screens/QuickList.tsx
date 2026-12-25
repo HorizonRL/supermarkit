@@ -6,7 +6,6 @@ import { clearSharedText, sharedText } from '../../data/sharedText'
 import { parseMessage } from '../../domain/message'
 import { resolveItem } from '../../domain/suggestions'
 import { useI18n } from '../../i18n'
-import { categoryEmoji } from '../../model'
 import { TopBar, useSnackbar } from '../components/common'
 import { Icon } from '../components/icons'
 import { Loading } from './Home'
@@ -71,7 +70,7 @@ export function QuickListScreen() {
         <textarea className="input message-box" value={text} onChange={e => setText(e.target.value)} placeholder={t('quick_list_hint')}
           aria-label={t('quick_list')} rows={5} dir="auto" autoFocus={!text} data-testid="message_input" />
         {!!navigator.clipboard?.readText && (
-          <button className="btn tonal" onClick={paste} data-testid="paste_button"><Icon name="copy" />{t('paste_message')}</button>
+          <button className="btn outline" onClick={paste} data-testid="paste_button"><Icon name="copy" />{t('paste_message')}</button>
         )}
 
         {lists.length > 0 && (
@@ -88,19 +87,19 @@ export function QuickListScreen() {
 
         {entries.length > 0 && (
           <div className="message-items" data-testid="message_items">
-            <div className="muted small">{t('quick_list_review')}</div>
-            {entries.map((e, i) => {
+            <div className="muted small" style={{ marginBottom: 8 }}>{t('quick_list_review')}</div>
+            <div className="panel" style={{ margin: 0 }}>{entries.map((e, i) => {
               const on = isOn(e)
               return (
                 <button key={i} className={`message-item${on ? '' : ' off'}`} role="checkbox" aria-checked={on} data-testid={`entry_${e.name}`}
                   onClick={() => setFlipped(s => { const n = new Set(s); if (n.has(e.name)) n.delete(e.name); else n.add(e.name); return n })}>
                   <Icon name={on ? 'check' : 'circle'} />
-                  <span>{categoryEmoji(e.item.category)}</span>
-                  <span className="grow">{e.item.name}{e.note && <span className="muted small"> · 📝 {e.note}</span>}</span>
+                  <span className="dot" data-aisle={e.item.category} />
+                  <span className="grow">{e.item.name}{e.note && <div className="muted small">{e.note}</div>}</span>
                   <span className="muted small">{amount(e.item.quantity, e.item.unit)}</span>
                 </button>
               )
-            })}
+            })}</div>
           </div>
         )}
         {!!text.trim() && !entries.length && <div className="muted">{t('nothing_found')}</div>}

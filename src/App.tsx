@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { HashRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { watchUser } from './data/auth'
+import { prepareBack } from './data/back'
 import { db } from './data/firebase'
 import { AppContext } from './data/hooks'
 import { ShoppingRepo } from './data/repo'
@@ -8,6 +9,7 @@ import { useSettings } from './data/settings'
 import { runVoiceInbox } from './data/voiceInbox'
 import { useI18n } from './i18n'
 import type { AppUser } from './model'
+import { BackGuard } from './ui/components/BackGuard'
 import { SnackbarHost } from './ui/components/common'
 import { Icon, type IconName } from './ui/components/icons'
 import { ConnectScreen } from './ui/screens/Connect'
@@ -38,7 +40,7 @@ function useThemeAndLanguage() {
     root.dataset.theme = dark ? 'dark' : 'light'
     root.lang = lang
     root.dir = dir
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#101510' : '#f6fbf3')
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#11161d' : '#edf0f4')
   }, [dark, lang, dir])
 }
 
@@ -88,7 +90,7 @@ export function App() {
   const { t } = useI18n()
   const online = useOnline()
   const [user, setUser] = useState<AppUser | null | undefined>(undefined)
-  useEffect(() => watchUser(setUser), [])
+  useEffect(() => watchUser(u => { if (u) prepareBack(); setUser(u) }), [])
 
   const ctx = useMemo(() => (user ? { user, repo: new ShoppingRepo(db, () => user) } : null), [user])
 
@@ -102,6 +104,7 @@ export function App() {
     <AppContext.Provider value={ctx}>
       <SnackbarHost>
         <HashRouter>
+          <BackGuard />
           <div className="app">
             {!online && <div className="offline" role="status">{t('offline')}</div>}
             <Routes>

@@ -3,7 +3,7 @@ import { NOTE_MAX } from '../../domain/stored'
 import { compressImage, type ImageSuggestion, safePicture, searchImages } from '../../data/images'
 import { findInCatalog } from '../../domain/catalog'
 import { useI18n } from '../../i18n'
-import { CATEGORY_KEYS, categoryEmoji, type GroceryItem, UNITS } from '../../model'
+import { CATEGORY_KEYS, type GroceryItem, UNITS } from '../../model'
 import { Dialog, ItemThumb, Sheet, SwitchRow } from '../components/common'
 import { Icon } from '../components/icons'
 
@@ -62,8 +62,8 @@ export function ItemEditorSheet({ initial, onClose, onSave, onDelete }: {
           <label>{t('type')}</label>
           <div className="chips wrap">
             {CATEGORY_KEYS.map(c => (
-              <button type="button" key={c} className={`chip${item.category === c ? ' on' : ''}`} onClick={() => set({ category: c })} data-testid={`cat_${c}`}>
-                {categoryEmoji(c)} {category(c)}
+              <button type="button" key={c} className={`chip${item.category === c ? ' on' : ''}`} data-aisle={c} onClick={() => set({ category: c })} data-testid={`cat_${c}`}>
+                <span className="dot" />{category(c)}
               </button>
             ))}
           </div>
@@ -104,11 +104,11 @@ export function ItemEditorSheet({ initial, onClose, onSave, onDelete }: {
             onChange={e => set({ note: e.target.value })} placeholder={t('item_note_hint')} data-testid="item_note" />
         </div>
 
-        <div style={{ margin: '0 -16px' }}>
+        <div style={{ margin: '0 -14px' }}>
           <SwitchRow title={t('no_need_this_time')} subtitle={t('no_need_explain')} checked={item.noNeed} onChange={v => set({ noNeed: v })} testId="item_no_need" />
         </div>
 
-        <div className="row-flex">
+        <div className="row-flex sheet-actions">
           {initial.id && (
             <button type="button" className="btn text danger" onClick={() => onDelete(initial)} data-testid="delete_item"><Icon name="delete" />{t('delete')}</button>
           )}

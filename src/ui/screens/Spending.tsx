@@ -34,7 +34,7 @@ function Payments() {
   const groups = useMemo(() => paymentsByMonth(trips ?? []), [trips])
   if (!trips) return null
   const unpriced = trips.length - paid(trips).length
-  if (!groups.length) return <EmptyState emoji="💳" title={t('no_payments_title')} body={t('no_payments_body')} />
+  if (!groups.length) return <EmptyState icon="receipt" title={t('no_payments_title')} body={t('no_payments_body')} />
   return (
     <>
       <div className="stat-grid">
@@ -45,16 +45,16 @@ function Payments() {
       {groups.map(g => (
         <section key={g.month}>
           <div className="section-title row-flex"><span className="spacer" style={{ flex: 1 }}>{monthName(g.month)}</span><span>{price(g.total)}</span></div>
-          {g.trips.map(r => (
+          <div className="panel">{g.trips.map(r => (
             <div key={`${r.listId}/${r.session.id}`} className="row" style={{ minHeight: 56 }}>
               <span style={{ fontSize: 22 }}>{r.listEmoji}</span>
               <div className="grow">
                 <div className="name">{date(tripTime(r))}</div>
-                <div className="muted small">{[r.listName, r.session.storeName, r.session.startedByName].filter(Boolean).join(' · ')}</div>
+                <div className="muted small">{[r.listName, r.session.storeName, r.session.startedByName].filter(Boolean).join(', ')}</div>
               </div>
-              <b>{price(r.session.price ?? 0)}</b>
+              <span className="price">{price(r.session.price ?? 0)}</span>
             </div>
-          ))}
+          ))}</div>
         </section>
       ))}
     </>
@@ -81,13 +81,13 @@ function Analysis() {
       <div className="chips pad">
         {periods.map(([p, label]) => <button key={label} className={`chip${period === p ? ' on' : ''}`} onClick={() => setPeriod(p)}>{label}</button>)}
       </div>
-      {sum.paidTrips === 0 ? <EmptyState emoji="📊" title={t('no_trips_in_period')} /> : (
+      {sum.paidTrips === 0 ? <EmptyState icon="insights" title={t('no_trips_in_period')} /> : (
         <>
           <div className="stat-grid">
             <div className="stat">
               <div className="muted small">{t('total_spent')}</div>
               <div className="v" data-testid="analysis_total">{price(sum.total)}</div>
-              {mom != null && <div className="small" style={{ color: mom > 0 ? 'var(--error)' : 'var(--primary)' }}>{t('vs_last_month', `${mom > 0 ? '+' : ''}${mom.toFixed(0)}%`)}</div>}
+              {mom != null && <div className="small" style={{ color: mom > 0 ? 'var(--error)' : 'var(--ok)' }}>{t('vs_last_month', `${mom > 0 ? '+' : ''}${mom.toFixed(0)}%`)}</div>}
             </div>
             <div className="stat"><div className="muted small">{t('paid_trips')}</div><div className="v">{sum.paidTrips}</div></div>
             <div className="stat"><div className="muted small">{t('avg_per_trip')}</div><div className="v">{sum.avgPerTrip != null ? price(sum.avgPerTrip) : '—'}</div></div>
@@ -102,7 +102,7 @@ function Analysis() {
               </button>
             ))}
           </div>
-          {sel && <div className="hint">{monthName(sel.month)} · {price(sel.total)} · {plural('trips_count', sel.trips)}</div>}
+          {sel && <div className="hint">{monthName(sel.month)}: {price(sel.total)}, {plural('trips_count', sel.trips)}</div>}
           <Breakdown title={t('by_store')} shares={byStore(inP)} fallback={t('no_store_default_order')} />
           <Breakdown title={t('by_list')} shares={byList(inP)} />
           <Breakdown title={t('by_shopper')} shares={byShopper(inP)} />
@@ -118,7 +118,7 @@ function Breakdown({ title, shares, fallback }: { title: string; shares: Share[]
   return (
     <section>
       <div className="section-title">{title}</div>
-      {shares.map(s => (
+      <div className="panel">{shares.map(s => (
         <div key={s.key} className="share-row">
           <div className="row-flex">
             <span style={{ flex: 1 }}>{s.label || fallback}</span>
@@ -127,7 +127,7 @@ function Breakdown({ title, shares, fallback }: { title: string; shares: Share[]
           </div>
           <div className="meter"><div style={{ width: `${s.fraction * 100}%` }} /></div>
         </div>
-      ))}
+      ))}</div>
     </section>
   )
 }

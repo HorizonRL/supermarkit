@@ -7,7 +7,7 @@ import {
   progress, stepFor, type TripItem, tripItems,
 } from '../../domain/session'
 import { useI18n } from '../../i18n'
-import { type Category, categoryEmoji, type ItemState, type SessionState, type ShoppingSession, type Store } from '../../model'
+import { type Category, type ItemState, type SessionState, type ShoppingSession, type Store } from '../../model'
 import {
   CategoryHeader, Dialog, EmptyState, IconButton, ItemThumb, Menu, Sheet, StopwatchBadge, TopBar, useFolded, useSnackbar,
 } from '../components/common'
@@ -19,7 +19,7 @@ export function TripScreen() {
   const { listId = '', sessionId = '' } = useParams()
   const entry = useMemo(() => ({ listId, sessionId }), [listId, sessionId])
   const { t, unit, category } = useI18n()
-  const { repo } = useApp()
+  const { repo, user } = useApp()
   const nav = useNavigate()
   const snack = useSnackbar()
   const settings = useSettings()
@@ -27,6 +27,7 @@ export function TripScreen() {
   const { entrySession, parts } = useTrip(entry)
 
   const [query, setQuery] = useState('')
+  const [searching, setSearching] = useState(false)
   const [cats, setCats] = useState<Set<Category>>(new Set())
   const [dialog, setDialog] = useState<'finish' | 'store' | 'cancel' | null>(null)
   const [actionsFor, setActionsFor] = useState<TripItem | null>(null)
@@ -58,7 +59,8 @@ export function TripScreen() {
   useScreenOn(state === 'SHOPPING')
   const order = lead?.categoryOrder ?? []
   const groups = groupByStoreOrder(visible, order, r => r.item, lead?.itemOrder)
-  const present = groupByStoreOrder(rows, order, r => r.item).map(g => g.category)
+  const route = groupByStoreOrder(rows, order, r => r.item)
+    .map(g => ({ category: g.category, total: g.items.length, done: g.items.filter(r => r.state !== 'NOT_PICKED').length }))
 
   // Someone cancelled the trip: leave the screen for everyone following it.
   const seen = useRef(false)
@@ -68,7 +70,7 @@ export function TripScreen() {
   }, [entrySession, nav])
 
   if (!lead || !state) {
-    return <div className="screen"><TopBar back title="" />{entrySession === null && <EmptyState emoji="🛒" title={t('no_matches')} />}</div>
+    return <div className="screen"><TopBar back title="" />{entrySession === null && <EmptyState icon="cart" title={t('no_matches')} />}</div>
   }
 
   const partOf = (r: TripItem) => ({ listId: r.listId, sessionId: loaded.find(x => x.part.listId === r.listId)!.part.sessionId })
@@ -120,9 +122,10 @@ export function TripScreen() {
         back
         title={title}
         subtitle={state !== 'FINISHED' && stores.length > 0
-          ? <button className="store-switch" onClick={() => setDialog('store')} data-testid="session_store_name">🏪 {lead.storeName ?? t('which_store')}<Icon name="expand" /></button>
+          ? <button className="store-switch" onClick={() => setDialog('store')} data-testid="session_store_name"><Icon name="store" /><span className="clip">{lead.storeName ?? t('which_store')}</span><Icon name="expand" /></button>
           : <span data-testid="session_store_name">{lead.storeName ?? t('default_order')}</span>}
         actions={<>
+          <IconButton icon="search" label={t('search_items')} on={searching} testId="search_toggle" onClick={() => { setSearching(!searching); setQuery('') }} />
           {state !== 'FINISHED' && (
             <Menu testId="session_menu" items={[
               { icon: 'store', label: t('change_store'), onClick: () => setDialog('store'), testId: 'change_store' },
@@ -136,63 +139,72 @@ export function TripScreen() {
       <div className="content">
         <div className={`status ${state}`} data-testid="session_status">
           <div className="state">
-            <span>{state === 'PREPARE' ? '📝' : state === 'SHOPPING' ? '🛍️' : '✅'}</span>
-            <span data-testid="session_state">{t(state === 'PREPARE' ? 'state_prepare' : state === 'SHOPPING' ? 'state_shopping' : 'state_finished')}</span>
+            <span className="big" data-testid={state === 'SHOPPING' ? 'progress_text' : 'session_state'}>
+              {state === 'SHOPPING' && p.total > 0 ? t('progress_done', p.done, p.total) : t(state === 'PREPARE' ? 'state_prepare' : state === 'SHOPPING' ? 'state_shopping' : 'state_finished')}
+            </span>
             {settings.showStopwatch && (lead.shoppingStartedAt != null || lead.shoppingElapsedMs > 0) && <StopwatchBadge session={lead} />}
           </div>
-          {state === 'PREPARE' ? <div>{t('prepare_explain')}</div> : p.total === 0 ? null : (
-            <>
-              <div className="progress" role="progressbar" aria-valuenow={p.done} aria-valuemax={p.total}><div style={{ width: `${p.fraction * 100}%` }} /></div>
-              <div data-testid="progress_text"><b>{t('progress_done', p.done, p.total)}</b> · {t('progress_detail', p.picked, p.notFound)}</div>
-            </>
+          {/* The way through the store: a stretch per aisle, filling up as its items are dealt with. */}
+          {state === 'PREPARE' ? <div className="muted">{t('prepare_explain')}</div> : p.total > 0 && (
+            <div className="route" role="progressbar" aria-label={t('progress_done', p.done, p.total)} aria-valuenow={p.done} aria-valuemax={p.total}>
+              {route.map(a => <div key={a.category} data-aisle={a.category} style={{ flex: a.total }}><div style={{ width: `${(a.done / a.total) * 100}%` }} /></div>)}
+            </div>
           )}
-          <div className="small" style={{ opacity: .8 }}>{t('started_by', lead.startedByName)}</div>
+          {(p.notFound > 0 || lead.startedBy !== user.uid) && (
+            <div className="muted small">
+              {p.notFound > 0 && <div>{t('progress_detail', p.picked, p.notFound)}</div>}
+              {lead.startedBy !== user.uid && <div>{t('started_by', lead.startedByName)}</div>}
+            </div>
+          )}
         </div>
 
-        <div className="pad">
-          <div className="row-flex">
-            <input className="input search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('search_items')} data-testid="session_search" type="search" />
+        {searching && (
+          <div className="pad" style={{ marginBottom: 6 }}>
+            <input className="input" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('search_items')} data-testid="session_search" type="search" autoFocus />
           </div>
-          <div className="chips">
-            {present.map(c => (
-              <button key={c} className={`chip${cats.has(c) ? ' on' : ''}`} data-testid={`filter_${c}`} onClick={() => setCats(s => {
-                const n = new Set(s)
-                if (n.has(c)) n.delete(c); else n.add(c)
-                return n
-              })}>{categoryEmoji(c)} {category(c)}</button>
+        )}
+        {route.length > 1 && (
+          <div className="chips pad" style={{ paddingBottom: 0 }}>
+            {route.map(a => (
+              <button key={a.category} className={`chip${cats.has(a.category) ? ' on' : a.done === a.total ? ' done' : ''}`} data-aisle={a.category}
+                data-testid={`filter_${a.category}`} aria-pressed={cats.has(a.category)} onClick={() => setCats(s => {
+                  const n = new Set(s)
+                  if (n.has(a.category)) n.delete(a.category); else n.add(a.category)
+                  return n
+                })}>{a.done === a.total ? <Icon name="tick" /> : <span className="dot" />}{category(a.category)}</button>
             ))}
           </div>
-        </div>
+        )}
 
         {p.total > 0 && p.remaining === 0 && state !== 'FINISHED' && (
           <div className="done-card" data-testid="all_done">
-            <div style={{ fontSize: 40 }}>🎉</div>
+            <Icon name="check" />
             <div className="title">{t('all_done_title')}</div>
             <div className="muted">{t('all_done_body')}</div>
             <button className="btn block" onClick={() => setDialog('finish')} data-testid="finish_inline">{t('finish_shopping')}</button>
           </div>
         )}
-        {p.total === 0 && <EmptyState emoji="🛒" title={t('trip_empty_title')} body={t('trip_empty_body')} />}
-        {matching.length === 0 && p.total > 0 && <EmptyState emoji="🔍" title={t('no_matches')} />}
+        {p.total === 0 && <EmptyState icon="cart" title={t('trip_empty_title')} body={t('trip_empty_body')} />}
+        {matching.length === 0 && p.total > 0 && <EmptyState icon="search" title={t('no_matches')} />}
         {groups.map(g => (
-          <section key={g.category}>
+          <section key={g.category} className="aisle">
             <CategoryHeader category={g.category} count={g.items.length} folded={folded.has(g.category)} onToggle={() => toggleFold(g.category)} />
-            {!folded.has(g.category) && g.items.map(row)}
+            {!folded.has(g.category) && <div className="panel">{g.items.map(row)}</div>}
           </section>
         ))}
         {missing.length > 0 && (
           <section data-testid="missing_section">
-            <div className="collapse-header"><span>🔍 {t('didnt_find')} · {missing.length}</span></div>
-            {missing.map(row)}
+            <div className="collapse-header"><span>{t('didnt_find')} ({missing.length})</span></div>
+            <div className="panel">{missing.map(row)}</div>
           </section>
         )}
         {cart.length > 0 && (
           <section data-testid="cart_section">
             <button className="collapse-header" onClick={() => toggleFold('cart_open')} aria-expanded={cartOpen} data-testid="cart_toggle">
-              <span>🛒 {t('in_cart')} · {cart.length}</span>
+              <span>{t('in_cart')} ({cart.length})</span>
               <Icon name="expand" className={cartOpen ? 'rot' : ''} />
             </button>
-            {cartOpen && cart.map(row)}
+            {cartOpen && <div className="panel">{cart.map(row)}</div>}
           </section>
         )}
       </div>
@@ -280,19 +292,17 @@ function TripRow({ row, enabled, listEmoji, onTap, onMore }: {
     : amount(item.quantity, item.unit)
   return (
     <div className={`row${picked ? ' picked' : ''}`} data-testid={`session_item_${item.name}`} data-state={row.state}>
-      <button className={`check${picked ? ' on' : nf ? ' nf' : ''}`} style={{ border: 0, background: 'none', padding: 0, opacity: enabled || picked || nf ? 1 : 0.4 }}
+      <button className={`check${picked ? ' on' : nf ? ' nf' : ''}`} style={{ opacity: enabled || picked || nf ? 1 : 0.4 }}
         onClick={onTap} aria-label={item.name} aria-pressed={picked} data-testid={`state_${item.name}_${row.state}`}>
         <Icon name={picked ? 'check' : nf ? 'searchOff' : 'circle'} />
       </button>
-      <div className="row-flex grow" style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={onTap}>
-        <ItemThumb picture={item.picture} category={item.category} size={44} dim={picked} name={item.name} />
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="name">{listEmoji && <span className="list-badge">{listEmoji}</span>}{item.name}</div>
-          <div className="small" style={{ color: nf ? 'var(--error)' : 'var(--on-surface-v)' }} data-testid={`detail_${item.name}`}>{detail}</div>
-        </div>
+      <div className="trip-open grow" onClick={onTap}>
+        {item.picture && <ItemThumb picture={item.picture} category={item.category} size={46} dim={picked} name={item.name} />}
+        <div className="name grow">{listEmoji && <span className="list-badge">{listEmoji}</span>}{item.name}</div>
+        <div className="trip-amount" style={nf ? { color: 'var(--error)' } : undefined} data-testid={`detail_${item.name}`}>{detail}</div>
       </div>
       <IconButton icon="more" label={t('item_actions')} onClick={onMore} testId={`more_${item.name}`} />
-      {item.note.trim() && <div className="trip-note" onClick={onTap} data-testid={`trip_note_${item.name}`}>📝 {item.note.trim()}</div>}
+      {item.note.trim() && <div className="trip-note" onClick={onTap} data-testid={`trip_note_${item.name}`}>{item.note.trim()}</div>}
     </div>
   )
 }
@@ -340,7 +350,7 @@ function FinishDialog({ multi, progress: p, onClose, onConfirm }: {
     </>}>
       <div className="stack">
         <div className="summary-row" data-testid="finish_summary">
-          <span>✅ {t('sum_picked', p.picked)}</span><span>🔍 {t('sum_not_found', p.notFound)}</span><span>⭕ {t('sum_left', p.remaining)}</span>
+          <span>{t('sum_picked', p.picked)}</span><span>{t('sum_not_found', p.notFound)}</span><span>{t('sum_left', p.remaining)}</span>
         </div>
         {p.remaining > 0 && <div className="muted small">{t('finish_left_note')}</div>}
         <div className="field">

@@ -82,7 +82,7 @@ export const en = {
   tap_to_follow: 'Tap to follow the trip live',
   empty_list_title: 'Your list is empty',
   empty_list_body: 'Type below, e.g. "2 milk" or "1.5 kg tomatoes", or tap a suggestion. Paste a whole list to add many at once.',
-  quick_add_hint: 'Add item… e.g. 2 milk',
+  quick_add_hint: 'Add, e.g. 2 milk',
   clear: 'Clear',
   add: 'Add',
   added_by: 'Added by {0}',
@@ -216,7 +216,7 @@ export const en = {
   hide_section: 'Fold this section',
   show_section: 'Show this section',
 
-  history_of: 'History · {0}',
+  history_of: 'History: {0}',
   no_history_title: 'No trips yet',
   no_history_body: 'Finished shopping trips are logged here with their price.',
   total_spent: 'Total spent',
@@ -309,6 +309,9 @@ export const en = {
   no_trips_in_period: 'No paid trips in this period.',
   store_no_trips: 'No trips here yet',
   store_spent: '{0} spent',
+  shop: 'Shop',
+  resume: 'Continue',
+  back_to_exit: 'Press back again to exit',
   offline: 'Offline — changes will sync when you’re back online.',
 } satisfies Dict
 
@@ -394,7 +397,7 @@ export const he: Record<StringKey, string | Plural | string[]> = {
   tap_to_follow: 'הקישו כדי לעקוב בזמן אמת',
   empty_list_title: 'הרשימה ריקה',
   empty_list_body: 'הקלידו למטה, למשל "2 חלב" או "1.5 קילו עגבניות", או הקישו על הצעה. אפשר להדביק רשימה שלמה בבת אחת.',
-  quick_add_hint: 'הוספת פריט… למשל 2 חלב',
+  quick_add_hint: 'הוספה, למשל 2 חלב',
   clear: 'ניקוי',
   add: 'הוספה',
   added_by: 'נוסף ע״י {0}',
@@ -528,7 +531,7 @@ export const he: Record<StringKey, string | Plural | string[]> = {
   hide_section: 'קיפול הקטגוריה',
   show_section: 'הצגת הקטגוריה',
 
-  history_of: 'היסטוריה · {0}',
+  history_of: 'היסטוריה: {0}',
   no_history_title: 'אין עדיין קניות',
   no_history_body: 'קניות שהסתיימו נרשמות כאן עם המחיר.',
   total_spent: 'סה״כ הוצאות',
@@ -621,5 +624,8 @@ export const he: Record<StringKey, string | Plural | string[]> = {
   no_trips_in_period: 'אין קניות ששולמו בתקופה הזו.',
   store_no_trips: 'עוד לא קנו כאן',
   store_spent: 'הוצאה: {0}',
+  shop: 'לקניות',
+  resume: 'ממשיכים',
+  back_to_exit: 'לחצו שוב על חזרה כדי לצאת',
   offline: 'אין חיבור — השינויים יסונכרנו כשהחיבור יחזור.',
 }

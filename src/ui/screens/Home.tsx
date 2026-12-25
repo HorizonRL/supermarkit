@@ -37,6 +37,10 @@ export function HomeScreen() {
     void open()
   }, [lists, lastListId, nav, repo])
 
+  // The list used most comes first, with the main button.
+  const main = lists && homeList(lists, lastListId)
+  const ordered = main ? [main, ...lists.filter(l => l !== main)] : []
+
   if (opening) return <div className="screen"><Loading /></div>
 
   return (
@@ -45,37 +49,35 @@ export function HomeScreen() {
       <div className="content">
         {lists && (
           <button className="message-cta" onClick={() => nav('/add')} data-testid="quick_list">
-            <span style={{ fontSize: 24 }}>💬</span>
+            <Icon name="message" />
             <span className="grow">
               <div style={{ fontWeight: 600 }}>{t('quick_list_cta')}</div>
-              <div className="small">{t('quick_list_cta_sub')}</div>
+              <div className="muted small">{t('quick_list_cta_sub')}</div>
             </span>
-            <Icon name="chevron" className="chev flip-svg" />
+            <Icon name="chevron" className="chev" />
           </button>
         )}
         {lists && lists.length === 0 && (
-          <EmptyState emoji="🛒" title={t('no_lists_title')} body={t('no_lists_body')}>
+          <EmptyState icon="cart" title={t('no_lists_title')} body={t('no_lists_body')}>
             <button className="btn" onClick={() => setCreating(true)} data-testid="create_first_list"><Icon name="add" />{t('create_first_list')}</button>
           </EmptyState>
         )}
         {lists === undefined && <Loading />}
         {lists && lists.length > 0 && (
           <div className="cards">
-            {lists.map(l => (
-              <ListCard key={l.id} list={l} starting={starting === l.id} onOpen={() => nav(`/list/${l.id}`)}
+            {ordered.map((l, i) => (
+              <ListCard key={l.id} list={l} main={i === 0} starting={starting === l.id} onOpen={() => nav(`/list/${l.id}`)}
                 onShop={() => (l.activeSessionId ? nav(tripPath(l.id, l.activeSessionId)) : void start(l.id))} />
             ))}
-            {lists.length > 1 && (
-              <button className="btn outline block" onClick={() => setSeveral(true)} data-testid="shop_several">
-                <Icon name="cart" />{t('shop_several')}
-              </button>
-            )}
+            <div className="list-actions">
+              <button className="btn outline" onClick={() => setCreating(true)} data-testid="new_list_fab"><Icon name="add" />{t('new_list')}</button>
+              {lists.length > 1 && (
+                <button className="btn outline" onClick={() => setSeveral(true)} data-testid="shop_several">{t('shop_several')}</button>
+              )}
+            </div>
           </div>
         )}
       </div>
-      {!!lists?.length && (
-        <button className="fab" onClick={() => setCreating(true)} data-testid="new_list_fab"><Icon name="add" />{t('new_list')}</button>
-      )}
       {creating && (
         <NewListSheet
           onClose={() => setCreating(false)}
@@ -91,27 +93,29 @@ export function HomeScreen() {
   )
 }
 
-function ListCard({ list, starting, onOpen, onShop }: { list: ShoppingList; starting: boolean; onOpen: () => void; onShop: () => void }) {
+function ListCard({ list, main, starting, onOpen, onShop }: { list: ShoppingList; main: boolean; starting: boolean; onOpen: () => void; onShop: () => void }) {
   const { plural, t } = useI18n()
   const shopping = list.activeSessionId != null
   return (
-    <div className="card list-card" data-testid={`list_card_${list.name}`}>
-      <div className="list-card-top" role="button" tabIndex={0} onClick={onOpen} onKeyDown={e => e.key === 'Enter' && onOpen()}>
-        <div className="emoji-badge">{list.emoji}</div>
+    <div className={`card list-card${main ? ' main' : ''}`} data-testid={`list_card_${list.name}`}>
+      <div className="list-open" role="button" tabIndex={0} onClick={onOpen} onKeyDown={e => e.key === 'Enter' && onOpen()}>
+        <div className="list-emoji">{list.emoji}</div>
         <div className="grow">
           <div className="title">{list.name}</div>
-          <div className="muted">{plural('items_count', list.itemCount)}</div>
+          <div className="muted small">{plural('items_count', list.itemCount)}</div>
         </div>
         {list.memberEmails.length > 1 && (
-          <div className="avatars" style={{ paddingInlineStart: 8 }}>
+          <div className="avatars">
             {list.memberEmails.slice(0, 3).map(e => <Avatar key={e} name={list.memberNames[e] ?? e} />)}
             {list.memberEmails.length > 3 && <span className="muted small" style={{ marginInlineStart: 4 }}>+{list.memberEmails.length - 3}</span>}
           </div>
         )}
-        <Icon name="chevron" className="chev flip-svg" />
       </div>
-      <button className={`btn block ${shopping ? 'accent' : 'tonal'}`} onClick={onShop} disabled={starting} data-testid={shopping ? `shopping_now_${list.name}` : `shop_${list.name}`}>
-        <Icon name="cart" />{starting ? t('starting') : shopping ? t('continue_shopping') : t('go_shopping')}
+      <button className={`btn${main ? ' block' : shopping ? '' : ' tonal'}`} onClick={onShop} disabled={starting}
+        aria-label={main ? undefined : `${t(shopping ? 'continue_shopping' : 'go_shopping')}: ${list.name}`}
+        data-testid={shopping ? `shopping_now_${list.name}` : `shop_${list.name}`}>
+        {main && <Icon name="cart" />}
+        {starting ? t('starting') : main ? t(shopping ? 'continue_shopping' : 'go_shopping') : t(shopping ? 'resume' : 'shop')}
       </button>
     </div>
   )
@@ -153,7 +157,7 @@ export function NewListSheet({ onClose, onCreate, initialName = '', initialEmoji
         <div className="muted small">{t('pick_icon')}</div>
         <div className="chips wrap">
           {LIST_EMOJIS.map(e => (
-            <button type="button" key={e} className={`chip${e === emoji ? ' on' : ''}`} style={{ fontSize: 20 }} onClick={() => setEmoji(e)}>{e}</button>
+            <button type="button" key={e} className={`chip emoji${e === emoji ? ' on' : ''}`} aria-pressed={e === emoji} onClick={() => setEmoji(e)}>{e}</button>
           ))}
         </div>
         <button className="btn block" type="submit" disabled={busy} data-testid="create_list_button">{initialName ? t('save') : t('create_and_add_items')}</button>
