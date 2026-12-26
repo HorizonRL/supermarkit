@@ -106,7 +106,7 @@ export function StartTripDialog({ initialListIds, onClose }: { initialListIds: s
                 const busyList = l.activeSessionId != null && !initialListIds.includes(l.id)
                 return (
                   <button key={l.id} disabled={busyList} onClick={() => toggle(l.id)} data-testid={`trip_list_${l.name}`} role="checkbox" aria-checked={picked.has(l.id)} aria-label={l.name}>
-                    <Icon name={picked.has(l.id) ? 'check' : 'circle'} />
+                    <Icon name={picked.has(l.id) ? 'boxOn' : 'box'} />
                     <span style={{ fontSize: 20 }}>{l.emoji}</span>
                     <span className="grow">
                       <div>{l.name}</div>

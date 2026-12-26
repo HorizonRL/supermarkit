@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useApp, useLists } from '../../data/hooks'
+import { Navigate, useNavigate } from 'react-router-dom'
+import { useApp, useLists, useWide } from '../../data/hooks'
 import { homeList, launch, TRIP_FRESH_MS } from '../../data/launch'
 import { useSettings } from '../../data/settings'
 import { useI18n } from '../../i18n'
@@ -20,12 +20,14 @@ export function HomeScreen() {
   const [several, setSeveral] = useState(false)
   const { start, starting } = useStartTrip()
   const { lastListId } = useSettings()
+  const wide = useWide()
 
   // Just opened: go straight to my running trip, or to the list. This screen stays one step back.
   const [opening, setOpening] = useState(launch.pending)
   useEffect(() => {
     if (!launch.pending || !lists) return
     launch.pending = false
+    if (wide) { setOpening(false); return }
     const open = async () => {
       const trip = await repo.myActiveTrip(lists, Date.now() - TRIP_FRESH_MS)
       const list = homeList(lists, lastListId)
@@ -35,19 +37,21 @@ export function HomeScreen() {
       setOpening(false)
     }
     void open()
-  }, [lists, lastListId, nav, repo])
+  }, [lists, lastListId, nav, repo, wide])
 
   // The list used most comes first, with the main button.
   const main = lists && homeList(lists, lastListId)
   const ordered = main ? [main, ...lists.filter(l => l !== main)] : []
 
+  // A wide screen shows all lists in the sidebar, so go straight to one.
+  if (wide && main) return <Navigate to={`/list/${main.id}`} replace />
   if (opening) return <div className="screen"><Loading /></div>
 
   return (
     <div className="screen">
       <TopBar title={t('my_lists')} actions={<IconButton icon="settings" label={t('settings')} onClick={() => nav('/settings')} testId="settings_button" />} />
       <div className="content">
-        {lists && (
+        {lists && !wide && (
           <button className="message-cta" onClick={() => nav('/add')} data-testid="quick_list">
             <Icon name="message" />
             <span className="grow">

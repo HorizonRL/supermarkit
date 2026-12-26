@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { HashRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, NavLink, Route, Routes, useParams } from 'react-router-dom'
 import { watchUser } from './data/auth'
 import { prepareBack } from './data/back'
 import { db } from './data/firebase'
-import { AppContext } from './data/hooks'
+import { AppContext, useWide } from './data/hooks'
 import { ShoppingRepo } from './data/repo'
 import { useSettings } from './data/settings'
 import { runVoiceInbox } from './data/voiceInbox'
@@ -11,6 +11,7 @@ import { useI18n } from './i18n'
 import type { AppUser } from './model'
 import { BackGuard } from './ui/components/BackGuard'
 import { SnackbarHost } from './ui/components/common'
+import { Sidebar } from './ui/components/Sidebar'
 import { Icon, type IconName } from './ui/components/icons'
 import { ConnectScreen } from './ui/screens/Connect'
 import { HomeScreen } from './ui/screens/Home'
@@ -65,6 +66,7 @@ const TABS: [string, IconName, 'tab_lists' | 'tab_trips' | 'stores' | 'tab_spend
 
 function Tabs({ children }: { children: React.ReactNode }) {
   const { t } = useI18n()
+  if (useWide()) return <div className="tabbed">{children}</div>
   return (
     <>
       {children}
@@ -85,10 +87,16 @@ function Tabs({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** Each list gets a fresh editor: the sidebar switches straight from one to another. */
+function ListRoute() {
+  return <ListEditorScreen key={useParams().listId} />
+}
+
 export function App() {
   useThemeAndLanguage()
   const { t } = useI18n()
   const online = useOnline()
+  const wide = useWide()
   const [user, setUser] = useState<AppUser | null | undefined>(undefined)
   useEffect(() => watchUser(u => { if (u) prepareBack(); setUser(u) }), [])
 
@@ -105,7 +113,9 @@ export function App() {
       <SnackbarHost>
         <HashRouter>
           <BackGuard />
-          <div className="app">
+          <div className={`app${wide ? ' wide' : ''}`}>
+            {wide && <Sidebar />}
+            <div className="page">
             {!online && <div className="offline" role="status">{t('offline')}</div>}
             <Routes>
               <Route path="/" element={<Tabs><HomeScreen /></Tabs>} />
@@ -116,12 +126,13 @@ export function App() {
               <Route path="/connect/:request?" element={<ConnectScreen />} />
               <Route path="/settings" element={<SettingsScreen />} />
               <Route path="/stores/:storeId" element={<StoreEditorScreen />} />
-              <Route path="/list/:listId" element={<ListEditorScreen />} />
+              <Route path="/list/:listId" element={<ListRoute />} />
               <Route path="/list/:listId/history" element={<HistoryScreen />} />
               <Route path="/list/:listId/prices" element={<PricesScreen />} />
               <Route path="/trip/:listId/:sessionId" element={<TripScreen />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </div>
           </div>
         </HashRouter>
       </SnackbarHost>

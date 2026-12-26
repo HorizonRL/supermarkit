@@ -1,7 +1,7 @@
 import { connectorUrl } from '../../data/connector'
 import { signOut } from '../../data/auth'
 import { isEmulatorMode } from '../../data/firebase'
-import { useApp, useLists, useVoiceListId } from '../../data/hooks'
+import { useApp, useLists, useVoiceListId, useWide } from '../../data/hooks'
 import { updateSettings, useSettings } from '../../data/settings'
 import { useI18n } from '../../i18n'
 import type { Language, ThemeMode } from '../../model'
@@ -13,14 +13,15 @@ export function SettingsScreen() {
   const { t } = useI18n()
   const { user, repo } = useApp()
   const s = useSettings()
+  const wide = useWide()
   const lists = useLists() ?? []
   const voiceListId = useVoiceListId()
   const themes: [ThemeMode, string][] = [['light', t('theme_light')], ['dark', t('theme_dark')], ['system', t('theme_system')]]
   const langs: [Language, string][] = [['en', 'English'], ['he', 'עברית']]
   return (
     <div className="screen">
-      <TopBar back title={t('settings')} />
-      <div className="content">
+      <TopBar back={!wide} title={t('settings')} />
+      <div className="content narrow">
         <div className="section-title">{t('theme')}</div>
         <div className="pad">
           <div className="segmented">
@@ -55,7 +56,7 @@ export function SettingsScreen() {
           <Avatar name={user.displayName} size={40} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div>{user.displayName}</div>
-            <div className="muted small clip" dir="ltr" style={{ textAlign: 'start' }} data-testid="account_email">{user.email}</div>
+            <div className="muted small clip" data-testid="account_email">{user.email}</div>
           </div>
           <button className="btn tonal" onClick={() => void signOut()} data-testid="sign_out"><Icon name="logout" />{t('sign_out')}</button>
         </div>

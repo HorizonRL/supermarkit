@@ -4,11 +4,18 @@ import { compressImage, type ImageSuggestion, safePicture, searchImages } from '
 import { findInCatalog } from '../../domain/catalog'
 import { useI18n } from '../../i18n'
 import { CATEGORY_KEYS, type GroceryItem, UNITS } from '../../model'
-import { Dialog, ItemThumb, Sheet, SwitchRow } from '../components/common'
+import { Dialog, ItemThumb, Sheet, SidePanel, SwitchRow, useSnackbar } from '../components/common'
 import { Icon } from '../components/icons'
 
-export function ItemEditorSheet({ initial, onClose, onSave, onDelete }: {
+/**
+ * Edits an item, in a sheet or ([docked]) in a panel beside the list. The list stays usable next to the panel, so
+ * [onDraft] reports unsaved changes (null = none), and changes made to the item in the list show up here.
+ * Closing keeps the changes, and offers to undo them.
+ */
+export function ItemEditorSheet({ initial, docked, onDraft, onClose, onSave, onDelete }: {
   initial: GroceryItem
+  docked?: boolean
+  onDraft?: (item: GroceryItem | null) => void
   onClose: () => void
   onSave: (item: GroceryItem) => void
   onDelete: (item: GroceryItem) => void
@@ -34,9 +41,27 @@ export function ItemEditorSheet({ initial, onClose, onSave, onDelete }: {
   const qty = Number(qtyText.replace(',', '.'))
   const valid = item.name.trim() !== '' && Number.isFinite(qty) && qty > 0
 
+  const result = { ...item, name: item.name.trim(), quantity: qty }
+
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; return }
+    set({ quantity: initial.quantity, unit: initial.unit, noNeed: initial.noNeed })
+    setQtyText(String(initial.quantity))
+  }, [initial.quantity, initial.unit, initial.noNeed])
+  const changed = (Object.keys(result) as (keyof GroceryItem)[]).some(k => result[k] !== initial[k])
+  useEffect(() => { onDraft?.(valid && changed ? result : null) })
+  const snack = useSnackbar()
+  const close = () => {
+    if (!valid || !changed) { onClose(); return }
+    onSave(result)
+    snack(t('changes_saved'), { label: t('undo'), run: () => onSave(initial) })
+  }
+  const Frame = docked ? SidePanel : Sheet
+
   return (
-    <Sheet onClose={onClose} label={t('edit_item')}>
-      <form className="stack" onSubmit={e => { e.preventDefault(); if (valid) onSave({ ...item, name: item.name.trim(), quantity: qty }) }}>
+    <Frame onClose={close} label={t('edit_item')}>
+      <form className="stack" onSubmit={e => { e.preventDefault(); if (valid) onSave(result) }}>
         <div className="row-flex">
           <ItemThumb picture={item.picture} category={item.category} size={64} />
           <div className="field grow" style={{ flex: 1 }}>
@@ -51,7 +76,7 @@ export function ItemEditorSheet({ initial, onClose, onSave, onDelete }: {
             <input id="item_qty" className="input" inputMode="decimal" value={qtyText} onChange={e => setQtyText(e.target.value)} data-testid="item_qty" />
           </div>
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="item_unit">&nbsp;</label>
+            <label htmlFor="item_unit">{t('unit')}</label>
             <select id="item_unit" className="input" value={item.unit} onChange={e => set({ unit: e.target.value as GroceryItem['unit'] })} data-testid="item_unit">
               {UNITS.map(u => <option key={u} value={u}>{unit(u)}</option>)}
             </select>
@@ -59,10 +84,16 @@ export function ItemEditorSheet({ initial, onClose, onSave, onDelete }: {
         </div>
 
         <div className="field">
-          <label>{t('type')}</label>
-          <div className="chips wrap">
+          <label htmlFor="item_note">{t('item_note')}</label>
+          <textarea id="item_note" className="input" rows={2} maxLength={NOTE_MAX} value={item.note}
+            onChange={e => set({ note: e.target.value })} placeholder={t('item_note_hint')} data-testid="item_note" />
+        </div>
+
+        <div className="field">
+          <span className="label" id="item_type">{t('type')}</span>
+          <div className="chips wrap" role="group" aria-labelledby="item_type">
             {CATEGORY_KEYS.map(c => (
-              <button type="button" key={c} className={`chip${item.category === c ? ' on' : ''}`} data-aisle={c} onClick={() => set({ category: c })} data-testid={`cat_${c}`}>
+              <button type="button" key={c} aria-pressed={item.category === c} className={`chip${item.category === c ? ' on' : ''}`} data-aisle={c} onClick={() => set({ category: c })} data-testid={`cat_${c}`}>
                 <span className="dot" />{category(c)}
               </button>
             ))}
@@ -70,7 +101,7 @@ export function ItemEditorSheet({ initial, onClose, onSave, onDelete }: {
         </div>
 
         <div className="field">
-          <label>{t('picture')}</label>
+          <span className="label">{t('picture')}</span>
           <div className="row-flex" style={{ flexWrap: 'wrap' }}>
             <button type="button" className="btn tonal" onClick={() => fileRef.current?.click()}><Icon name="photo" />{t('upload_photo')}</button>
             <button type="button" className="btn tonal" onClick={() => setShowUrl(true)}><Icon name="link" />{t('image_url')}</button>
@@ -98,12 +129,6 @@ export function ItemEditorSheet({ initial, onClose, onSave, onDelete }: {
           )}
         </div>
 
-        <div className="field">
-          <label htmlFor="item_note">{t('item_note')}</label>
-          <textarea id="item_note" className="input" rows={3} maxLength={NOTE_MAX} value={item.note}
-            onChange={e => set({ note: e.target.value })} placeholder={t('item_note_hint')} data-testid="item_note" />
-        </div>
-
         <div style={{ margin: '0 -14px' }}>
           <SwitchRow title={t('no_need_this_time')} subtitle={t('no_need_explain')} checked={item.noNeed} onChange={v => set({ noNeed: v })} testId="item_no_need" />
         </div>
@@ -117,7 +142,7 @@ export function ItemEditorSheet({ initial, onClose, onSave, onDelete }: {
         </div>
       </form>
       {showUrl && <UrlDialog initial={item.picture?.startsWith('http') ? item.picture : ''} onClose={() => setShowUrl(false)} onSave={url => { set({ picture: url }); setShowUrl(false) }} />}
-    </Sheet>
+    </Frame>
   )
 }
 

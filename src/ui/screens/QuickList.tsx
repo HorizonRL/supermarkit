@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useApp, useFrequent, useItems, useLists } from '../../data/hooks'
+import { useApp, useFrequent, useItems, useLists, useWide } from '../../data/hooks'
 import { bestList } from '../../data/launch'
 import { clearSharedText, sharedText } from '../../data/sharedText'
 import { parseMessage } from '../../domain/message'
@@ -14,10 +14,11 @@ const NEW = 'new'
 
 /** Write or paste a request in plain words ("היי תקנה חלב ולחם") and get it as list items, in one tap. */
 export function QuickListScreen() {
-  const { t, plural, amount } = useI18n()
+  const { t, plural, short } = useI18n()
   const { repo } = useApp()
   const nav = useNavigate()
   const snack = useSnackbar()
+  const wide = useWide()
   const lists = useLists()
   const frequent = useFrequent()
   const preset = useLocation().state as { text?: string; listId?: string } | null
@@ -61,14 +62,21 @@ export function QuickListScreen() {
     }
   }
 
+  const addButton = (
+    <button className="btn block" disabled={!ready || busy} onClick={add} data-testid="add_all">
+      <Icon name="add" />{chosen.length ? plural('add_n_items', chosen.length) : t('add')}
+    </button>
+  )
+
   if (!lists) return <div className="screen"><TopBar title={t('quick_list')} back /><Loading /></div>
 
   return (
     <div className="screen">
       <TopBar back title={t('quick_list')} />
-      <div className="content pad stack">
+      <div className={`content pad ${wide ? 'split' : 'stack'}`}>
+        <div className="stack">
         <textarea className="input message-box" value={text} onChange={e => setText(e.target.value)} placeholder={t('quick_list_hint')}
-          aria-label={t('quick_list')} rows={5} dir="auto" autoFocus={!text} data-testid="message_input" />
+          aria-label={t('quick_list')} rows={wide ? 12 : 5} dir="auto" autoFocus={!text} data-testid="message_input" />
         {!!navigator.clipboard?.readText && (
           <button className="btn outline" onClick={paste} data-testid="paste_button"><Icon name="copy" />{t('paste_message')}</button>
         )}
@@ -85,6 +93,8 @@ export function QuickListScreen() {
           </div>
         )}
 
+        </div>
+        <div className="stack">
         {entries.length > 0 && (
           <div className="message-items" data-testid="message_items">
             <div className="muted small" style={{ marginBottom: 8 }}>{t('quick_list_review')}</div>
@@ -96,19 +106,17 @@ export function QuickListScreen() {
                   <Icon name={on ? 'check' : 'circle'} />
                   <span className="dot" data-aisle={e.item.category} />
                   <span className="grow">{e.item.name}{e.note && <div className="muted small">{e.note}</div>}</span>
-                  <span className="muted small">{amount(e.item.quantity, e.item.unit)}</span>
+                  <span className="muted small">{short(e.item.quantity, e.item.unit)}</span>
                 </button>
               )
             })}</div>
           </div>
         )}
         {!!text.trim() && !entries.length && <div className="muted">{t('nothing_found')}</div>}
+        {wide && addButton}
+        </div>
       </div>
-      <div className="bottom-bar">
-        <button className="btn block" disabled={!ready || busy} onClick={add} data-testid="add_all">
-          <Icon name="add" />{chosen.length ? plural('add_n_items', chosen.length) : t('add')}
-        </button>
-      </div>
+      {!wide && <div className="bottom-bar">{addButton}</div>}
     </div>
   )
 }

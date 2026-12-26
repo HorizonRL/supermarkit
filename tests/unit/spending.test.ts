@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  byList, byShopper, byStore, inPeriod, mergeTripGroups, monthly, monthOverMonth, paymentsByMonth, summary, thisMonthTotal,
+  byList, byShopper, byStore, inPeriod, mergeTripGroups, monthly, monthOverMonth, summary, thisMonthTotal, tripsByMonth,
 } from '../../src/domain/spending'
 import type { TripRecord } from '../../src/model'
 import { at, trip } from './fixtures'
@@ -60,11 +60,11 @@ describe('spending', () => {
     expect(monthOverMonth(trips, at(2025, 12, 20))).toBeNull()
     expect(thisMonthTotal(trips, now)).toBe(150)
   })
-  it('groups payments by month, newest first', () => {
-    const g = paymentsByMonth(trips)
+  it('groups trips by month, newest first, unpriced ones too', () => {
+    const g = tripsByMonth(trips)
     expect(g.map(x => x.month)).toEqual(['2026-03', '2026-02', '2025-12', '2025-01'])
     expect(g[0].total).toBe(150)
-    expect(g[0].trips.map(t => t.session.price)).toEqual([100, 50])
+    expect(g[0].trips.map(t => t.session.price)).toEqual([100, 50, null])
   })
   it('counts a multi-list trip once', () => {
     const group = [{ listId: 'L1', sessionId: 'g1' }, { listId: 'L2', sessionId: 'g2' }]

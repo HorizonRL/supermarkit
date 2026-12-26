@@ -58,7 +58,7 @@ export function Assistants() {
         <Dialog title={t('disconnect_question', label(leaving))} onClose={() => setLeaving(null)} testId="disconnect_dialog"
           actions={<>
             <button className="btn text" onClick={() => setLeaving(null)}>{t('cancel')}</button>
-            <button className="btn text danger" onClick={() => void disconnect(leaving)} data-testid="disconnect_confirm">{t('disconnect')}</button>
+            <button className="btn destroy" onClick={() => void disconnect(leaving)} data-testid="disconnect_confirm">{t('disconnect')}</button>
           </>}>
           <div className="muted">{t('disconnect_explain')}</div>
         </Dialog>

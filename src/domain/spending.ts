@@ -108,10 +108,10 @@ export function thisMonthTotal(trips: TripRecord[], now: number): number {
   return sum(paid(trips).filter(t => monthOf(tripTime(t)) === m))
 }
 
-/** Payments grouped by month, newest month and newest payment first. */
-export function paymentsByMonth(trips: TripRecord[]): MonthGroup[] {
+/** Trips grouped by month, newest month and newest trip first. Trips without a price are in, and add nothing to the total. */
+export function tripsByMonth(trips: TripRecord[]): MonthGroup[] {
   const groups = new Map<YearMonth, TripRecord[]>()
-  for (const t of paid(trips)) {
+  for (const t of trips) {
     const m = monthOf(tripTime(t))
     groups.set(m, [...(groups.get(m) ?? []), t])
   }

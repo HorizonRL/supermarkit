@@ -435,6 +435,11 @@ export class ShoppingRepo {
     await queued(batch.commit())
   }
 
+  /** Sets or corrects what a finished trip cost (null = not known). */
+  async setTripPrice(p: TripPart, price: number | null) {
+    await queued(updateDoc(this.sessionRef(p), { price }))
+  }
+
   async cancelTrip(sessions: ShoppingSession[]) {
     const batch = writeBatch(this.db)
     sessions.forEach(s => {

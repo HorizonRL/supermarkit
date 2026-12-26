@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useApp, useFrequent, useItems, useList, useSession } from '../../data/hooks'
+import { useApp, useFrequent, useItems, useList, useSession, useWide } from '../../data/hooks'
 import { updateSettings, useSettings } from '../../data/settings'
 import type { AddResult } from '../../data/repo'
 import { QuickAdd } from '../../domain/quickAdd'
@@ -8,6 +8,7 @@ import { groupForEditing, stepFor } from '../../domain/session'
 import { resolveItem, type Suggestion, suggestionsFor } from '../../domain/suggestions'
 import { useI18n } from '../../i18n'
 import { type GroceryItem, isValidEmail, normalizeEmail, type ShoppingList } from '../../model'
+import { useSlashKey } from '../components/useSlashKey'
 import {
   Amount, Avatar, CategoryHeader, Dialog, EmptyState, IconButton, ItemThumb, Menu, TopBar, useFolded, useSnackbar,
 } from '../components/common'
@@ -33,6 +34,11 @@ export function ListEditorScreen() {
   const [dialog, setDialog] = useState<'share' | 'rename' | 'delete' | null>(null)
   const { start, starting } = useStartTrip()
   const isOwner = list?.ownerId === user.uid
+  const wide = useWide()
+  /** Unsaved changes in the side panel; saved when another item is opened. */
+  const draft = useRef<GroceryItem | null>(null)
+  // The panel shows the item as it is now, and goes away if someone deletes it.
+  const current = editing && (wide ? items.find(i => i.id === editing.id) ?? null : editing)
 
   const groups = useMemo(() => groupForEditing(items.filter(i => !i.noNeed)), [items])
   const notNeeded = useMemo(
@@ -56,10 +62,24 @@ export function ListEditorScreen() {
   // The list was deleted or we were removed from it.
   useEffect(() => { if (list === null) nav('/', { replace: true }) }, [list, nav])
 
+  // Light up what was just added, in its place on the list. The words are for screen readers.
+  const [fresh, setFresh] = useState<string[]>([])
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    if (!fresh.length) return
+    const show = setTimeout(() => {
+      const row = document.querySelector('.row.fresh')
+      if (row) row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+      else snack(said) // It landed in a folded section.
+    }, 80)
+    const done = setTimeout(() => setFresh([]), 2000)
+    return () => { clearTimeout(show); clearTimeout(done) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fresh])
   const announce = (r: AddResult) => {
     if (!r.names.length) return
-    if (r.merged.length && r.merged.length === r.names.length) snack(`${t('amount_updated')}: ${r.merged.join(', ')}`)
-    else snack(`${t('added_items')}: ${r.names.join(', ')}`)
+    setFresh([...r.names, ...r.merged])
+    setSaid(r.merged.length === r.names.length ? `${t('amount_updated')}: ${r.merged.join(', ')}` : `${t('added_items')}: ${r.names.join(', ')}`)
   }
 
   const submit = async () => {
@@ -89,6 +109,25 @@ export function ListEditorScreen() {
     if (q > 0) void repo.updateItem(listId, { ...item, quantity: q })
   }
 
+  const edit = (item: GroceryItem) => {
+    if (draft.current && draft.current.id !== item.id && items.some(i => i.id === draft.current!.id)) void repo.updateItem(listId, draft.current)
+    draft.current = null
+    setEditing(item)
+  }
+
+  // A message copied from a chat can be pasted anywhere on the page.
+  useEffect(() => {
+    if (!wide) return
+    const paste = (e: ClipboardEvent) => {
+      const text = e.clipboardData?.getData('text').trim()
+      if (!text || (e.target as HTMLElement).closest?.('input, textarea, [role=dialog]')) return
+      e.preventDefault()
+      nav('/add', { state: { text, listId } })
+    }
+    addEventListener('paste', paste)
+    return () => removeEventListener('paste', paste)
+  }, [wide, nav, listId])
+
   const deleteItem = (item: GroceryItem) => {
     setEditing(null)
     void repo.deleteItem(listId, item.id)
@@ -97,28 +136,85 @@ export function ListEditorScreen() {
 
   if (!list) return <div className="screen"><TopBar title="" back /><Loading /></div>
 
+  const addBar = (
+    <QuickAddBar
+      wide={wide}
+      shop={!wide && needed > 0 && !activeSession && (
+        <button type="button" className="btn" disabled={!!starting} onClick={() => void start(listId)} aria-label={t('start_shopping_n', needed)} data-testid="start_shopping">
+          <Icon name="cart" />{starting ? t('starting') : t('shop')}
+        </button>
+      )}
+      input={input} setInput={setInput} suggestions={suggestions} onSubmit={submit} onSuggestion={addSuggestion} onPasteMessage={text => nav('/add', { state: { text, listId } })} autoFocus={wide || list.itemCount === 0 && items.length === 0} />
+  )
+  const aisles = <>
+    {groups.map(g => (
+      <section key={g.category} className="aisle">
+        <CategoryHeader category={g.category} count={g.items.length} folded={folded.has(g.category)} onToggle={() => toggleFold(g.category)} />
+        {!folded.has(g.category) && <div className="panel">{g.items.map(item => (
+          <SwipeNeedRow key={item.id} noNeed={false} onToggle={() => toggleNoNeed(item)}>
+            <EditorItemRow item={item} fresh={fresh.includes(item.name)} by={list.memberEmails.length > 1 && item.addedBy !== user.displayName ? item.addedBy : ''}
+              current={wide && current?.id === item.id} onNoNeed={wide ? () => toggleNoNeed(item) : undefined} onClick={() => edit(item)} onMinus={() => changeQty(item, -1)} onPlus={() => changeQty(item, 1)} />
+          </SwipeNeedRow>
+        ))}</div>}
+      </section>
+    ))}
+  </>
+  const notNeededSection = notNeeded.length > 0 && (
+      <section data-testid="not_needed_section">
+        <button className="collapse-header" onClick={() => setShowNotNeeded(v => !v)} aria-expanded={showNotNeeded}>
+          <span>{t('no_need_section')} ({notNeeded.length})</span>
+          <Icon name="expand" className={showNotNeeded ? 'rot' : ''} />
+        </button>
+        {showNotNeeded && <div className="panel">{notNeeded.map(item => (
+          <SwipeNeedRow key={item.id} noNeed onToggle={() => toggleNoNeed(item)}>
+            <div className="row off" role="button" tabIndex={0} onClick={() => edit(item)}
+              onKeyDown={e => e.key === 'Enter' && edit(item)} data-testid={`item_${item.name}`} data-no-need="true">
+              {item.picture && <ItemThumb picture={item.picture} category={item.category} size={40} dim name={item.name} />}
+              <div className="grow"><div className="name">{item.name}</div></div>
+              <button className="btn tonal" onClick={e => { e.stopPropagation(); toggleNoNeed(item) }} data-testid={`need_${item.name}`}>
+                <Icon name="add" />{t('need')}
+              </button>
+            </div>
+          </SwipeNeedRow>
+        ))}</div>}
+      </section>
+    )
+
   return (
     <div className="screen">
       <TopBar
-        back
+        back={!wide}
         title={`${list.emoji} ${list.name}`}
-        subtitle={plural('items_count', items.length) + (items.length > needed ? `, ${plural('no_need_count', items.length - needed)}` : '')}
+        subtitle={items.length ? plural('needed_n', needed) + (items.length > needed ? `, ${plural('no_need_count', items.length - needed)}` : '') : undefined}
         actions={<>
-          <IconButton icon="personAdd" label={t('share')} onClick={() => setDialog('share')} testId="share_button" />
+          {wide ? <>
+            {needed > 0 && !activeSession && (
+              <button className="btn text" title={t('go_shopping')} disabled={!!starting} onClick={() => void start(listId)} data-testid="start_shopping"><Icon name="cart" /><span className="lbl">{starting ? t('starting') : t('go_shopping')}</span></button>
+            )}
+            <button className="btn text" title={t('compare_prices')} onClick={() => nav(`/list/${listId}/prices`)} data-testid="compare_prices"><Icon name="tag" /><span className="lbl">{t('compare_prices')}</span></button>
+            <button className="btn text" title={t('history')} onClick={() => nav(`/list/${listId}/history`)} data-testid="menu_history"><Icon name="history" /><span className="lbl">{t('history')}</span></button>
+            <button className="btn outline" onClick={() => setDialog('share')} data-testid="share_button">
+              {list.memberEmails.length > 1
+                ? <span className="avatars">{list.memberEmails.slice(0, 4).map(e => <Avatar key={e} name={list.memberNames[e] ?? e} size={26} />)}</span>
+                : <Icon name="personAdd" />}
+              {t('share')}
+            </button>
+          </> : <IconButton icon="personAdd" label={t('share')} onClick={() => setDialog('share')} testId="share_button" />}
           <Menu testId="list_menu" items={[
-            { icon: 'history', label: t('history'), onClick: () => nav(`/list/${listId}/history`), testId: 'menu_history' },
-            { icon: 'tag', label: t('compare_prices'), onClick: () => nav(`/list/${listId}/prices`), testId: 'compare_prices' },
+            !wide && { icon: 'history', label: t('history'), onClick: () => nav(`/list/${listId}/history`), testId: 'menu_history' },
+            !wide && { icon: 'tag', label: t('compare_prices'), onClick: () => nav(`/list/${listId}/prices`), testId: 'compare_prices' },
             { icon: 'edit', label: t('rename_list'), onClick: () => setDialog('rename'), testId: 'menu_rename' },
             { icon: 'copy', label: t('duplicate_list'), testId: 'menu_duplicate', onClick: async () => {
               nav(`/list/${await repo.duplicateList(listId, t('list_copy_name', list.name), list.emoji)}`, { replace: true })
             } },
-            { icon: 'store', label: t('manage_stores'), onClick: () => nav('/stores') },
+            !wide && { icon: 'store', label: t('manage_stores'), onClick: () => nav('/stores') },
             { icon: 'delete', label: isOwner ? t('delete_list') : t('leave_list'), onClick: () => setDialog('delete'), testId: 'delete_list', danger: true },
           ]} />
         </>}
       />
 
       <div className="content">
+        <div className="sr-only" role="status">{said}</div>
         {activeSession && (
           <button className="banner" onClick={() => nav(tripPath(listId, activeSession.id))} data-testid="session_banner">
             <Icon name="cart" />
@@ -130,7 +226,7 @@ export function ListEditorScreen() {
           </button>
         )}
         {items.length === 0 && <EmptyState icon="edit" title={t('empty_list_title')} body={t('empty_list_body')} />}
-        {items.length > 0 && !settings.swipeTipSeen && (
+        {items.length > 0 && !wide && !settings.swipeTipSeen && (
           <div className="tip-card" data-testid="swipe_tip">
             <span className="grow">{t('swipe_hint')}</span>
             <button className="btn text" onClick={() => updateSettings({ swipeTipSeen: true })}>{t('got_it')}</button>
@@ -139,50 +235,32 @@ export function ListEditorScreen() {
         {items.length > 0 && needed === 0 && (
           <EmptyState icon="check" title={t('all_not_needed_title')} body={t('all_not_needed_body')} />
         )}
-        {groups.map(g => (
-          <section key={g.category} className="aisle">
-            <CategoryHeader category={g.category} count={g.items.length} folded={folded.has(g.category)} onToggle={() => toggleFold(g.category)} />
-            {!folded.has(g.category) && <div className="panel">{g.items.map(item => (
-              <SwipeNeedRow key={item.id} noNeed={false} onToggle={() => toggleNoNeed(item)}>
-                <EditorItemRow item={item} by={list.memberEmails.length > 1 && item.addedBy !== user.displayName ? item.addedBy : ''}
-                  onClick={() => setEditing(item)} onMinus={() => changeQty(item, -1)} onPlus={() => changeQty(item, 1)} />
-              </SwipeNeedRow>
-            ))}</div>}
-          </section>
-        ))}
-        {notNeeded.length > 0 && (
-          <section data-testid="not_needed_section">
-            <button className="collapse-header" onClick={() => setShowNotNeeded(v => !v)} aria-expanded={showNotNeeded}>
-              <span>{t('no_need_section')} ({notNeeded.length})</span>
-              <Icon name="expand" className={showNotNeeded ? 'rot' : ''} />
-            </button>
-            {showNotNeeded && <div className="panel">{notNeeded.map(item => (
-              <SwipeNeedRow key={item.id} noNeed onToggle={() => toggleNoNeed(item)}>
-                <div className="row off" role="button" tabIndex={0} onClick={() => setEditing(item)}
-                  onKeyDown={e => e.key === 'Enter' && setEditing(item)} data-testid={`item_${item.name}`} data-no-need="true">
-                  {item.picture && <ItemThumb picture={item.picture} category={item.category} size={40} dim name={item.name} />}
-                  <div className="grow"><div className="name">{item.name}</div></div>
-                  <button className="btn tonal" onClick={e => { e.stopPropagation(); toggleNoNeed(item) }} data-testid={`need_${item.name}`}>
-                    <Icon name="add" />{t('need')}
-                  </button>
-                </div>
-              </SwipeNeedRow>
-            ))}</div>}
-          </section>
-        )}
+        {wide ? (
+          <div className="cols">
+            <div className="lead">
+              <div className="add-top">{addBar}</div>
+              <div className="aisles">{aisles}</div>
+            </div>
+            <aside className="side">
+              {current
+                ? <ItemEditorSheet key={current.id} docked initial={current} onDraft={d => { draft.current = d }}
+                    onClose={() => { draft.current = null; setEditing(null) }}
+                    onSave={it => { draft.current = null; void repo.updateItem(listId, it); setEditing(null) }} onDelete={deleteItem} />
+                : <>
+                    {notNeededSection}
+                    <div className="side-tips muted small">
+                      {!notNeeded.length && <p>{t('side_no_need')}</p>}
+                      <p>{t('side_paste')}</p>
+                    </div>
+                  </>}
+            </aside>
+          </div>
+        ) : <>{aisles}{notNeededSection}</>}
       </div>
 
-      <div className="bottom-bar">
-        <QuickAddBar
-          shop={needed > 0 && !activeSession && (
-            <button type="button" className="btn" disabled={!!starting} onClick={() => void start(listId)} aria-label={t('start_shopping_n', needed)} data-testid="start_shopping">
-              <Icon name="cart" />{starting ? t('starting') : t('shop')}
-            </button>
-          )}
-          input={input} setInput={setInput} suggestions={suggestions} onSubmit={submit} onSuggestion={addSuggestion} onPasteMessage={text => nav('/add', { state: { text, listId } })} autoFocus={list.itemCount === 0 && items.length === 0} />
-      </div>
+      {!wide && <div className="bottom-bar">{addBar}</div>}
 
-      {editing && (
+      {editing && !wide && (
         <ItemEditorSheet
           initial={editing}
           onClose={() => setEditing(null)}
@@ -201,7 +279,7 @@ export function ListEditorScreen() {
           onClose={() => setDialog(null)}
           actions={<>
             <button className="btn text" onClick={() => setDialog(null)}>{t('cancel')}</button>
-            <button className="btn text danger" data-testid="confirm_delete" onClick={async () => {
+            <button className="btn destroy" data-testid="confirm_delete" onClick={async () => {
               setDialog(null)
               await (isOwner ? repo.deleteList(listId) : repo.leaveList(listId))
               nav('/', { replace: true })
@@ -225,10 +303,13 @@ const SWIPE_FRACTION = 0.4
  */
 export function SwipeNeedRow({ noNeed, onToggle, children }: { noNeed: boolean; onToggle: () => void; children: ReactNode }) {
   const { t } = useI18n()
+  const wide = useWide()
   const [dx, setDx] = useState(0)
   const [dragging, setDragging] = useState(false)
   const start = useRef<{ x: number; y: number; w: number; id: number; horizontal: boolean | null } | null>(null)
   const moved = useRef(false)
+  // With a mouse there are buttons for this; dragging would only get in the way.
+  if (wide) return <div>{children}</div>
   const allowed = (d: number) => (noNeed ? Math.max(0, d) : Math.min(0, d))
 
   return (
@@ -274,10 +355,10 @@ export function SwipeNeedRow({ noNeed, onToggle, children }: { noNeed: boolean; 
   )
 }
 
-function EditorItemRow({ item, by, onClick, onMinus, onPlus }: { item: GroceryItem; /** Who added it, when it wasn't me. */ by: string; onClick: () => void; onMinus: () => void; onPlus: () => void }) {
+function EditorItemRow({ item, fresh, by, current, onNoNeed, onClick, onMinus, onPlus }: { item: GroceryItem; /** Just added. */ fresh: boolean; /** Who added it, when it wasn't me. */ by: string; /** Open in the side panel. */ current?: boolean; /** Adds a button for it, shown on hover. */ onNoNeed?: () => void; onClick: () => void; onMinus: () => void; onPlus: () => void }) {
   const { t } = useI18n()
   return (
-    <div className="row" role="button" tabIndex={0} onClick={onClick} onKeyDown={e => e.key === 'Enter' && onClick()}
+    <div className={`row${current ? ' current' : ''}${fresh ? ' fresh' : ''}`} role="button" tabIndex={0} onClick={onClick} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && onClick()}
       data-testid={`item_${item.name}`} data-no-need={item.noNeed} style={{ cursor: 'pointer' }}>
       {item.picture && <ItemThumb picture={item.picture} category={item.category} size={42} name={item.name} />}
       <div className="grow">
@@ -285,12 +366,14 @@ function EditorItemRow({ item, by, onClick, onMinus, onPlus }: { item: GroceryIt
         {item.note.trim() && <div className="note-preview" data-testid={`note_${item.name}`}>{item.note.trim().split('\n')[0]}</div>}
       </div>
       {by && <span title={t('added_by', by)}><Avatar name={by} size={24} /></span>}
+      {onNoNeed && <span className="on-hover" onClick={e => e.stopPropagation()}><IconButton icon="removeCart" label={t('no_need')} onClick={onNoNeed} testId={`no_need_${item.name}`} /></span>}
       <Amount quantity={item.quantity} unit={item.unit} onMinus={onMinus} onPlus={onPlus} testPrefix={`${item.name}_`} />
     </div>
   )
 }
 
-function QuickAddBar({ shop, input, setInput, suggestions, onSubmit, onSuggestion, onPasteMessage, autoFocus }: {
+function QuickAddBar({ wide, shop, input, setInput, suggestions, onSubmit, onSuggestion, onPasteMessage, autoFocus }: {
+  wide: boolean
   /** The button to start shopping; it takes the place of "add" until something is typed. */
   shop: ReactNode
   onPasteMessage: (text: string) => void
@@ -298,38 +381,55 @@ function QuickAddBar({ shop, input, setInput, suggestions, onSubmit, onSuggestio
 }) {
   const { t } = useI18n()
   const ref = useRef<HTMLTextAreaElement>(null)
+  /** The suggestion picked with the arrow keys, if any. */
+  const [at, setAt] = useState(-1)
+  useEffect(() => setAt(-1), [input])
+  useSlashKey(ref)
   useEffect(() => {
     const el = ref.current
     if (!el) return
     el.style.height = 'auto'
     el.style.height = `${Math.min(140, el.scrollHeight + 2)}px`
   }, [input])
-  return (
-    <>
-      {suggestions.length > 0 && (
+  const chips = suggestions.length > 0 && (
         <div className="suggestions" data-testid="suggestions">
-          {suggestions.map(s => (
-            <button key={s.name} className={`chip${s.inList ? ' in-list' : ''}`} data-aisle={s.category} onClick={() => onSuggestion(s)} data-testid={`suggestion_${s.name}`}>
+          {suggestions.map((s, i) => (
+            <button key={s.name} className={`chip${s.inList ? ' in-list' : ''}${i === at ? ' on' : ''}`} data-aisle={s.category} onClick={() => onSuggestion(s)} data-testid={`suggestion_${s.name}`}>
               <span className="dot" />{s.name}
             </button>
           ))}
         </div>
-      )}
+      )
+  return (
+    <>
+      {!wide && chips}
       <form className="quick-add" onSubmit={e => { e.preventDefault(); onSubmit() }}>
         <textarea
-          ref={ref} className="input" rows={1} value={input} autoFocus={autoFocus} placeholder={t('quick_add_hint')}
+          ref={ref} className="input" rows={1} value={input} autoFocus={autoFocus} placeholder={t(wide ? 'quick_add_hint_wide' : 'quick_add_hint')}
           onChange={e => setInput(e.target.value)} data-testid="quick_add_input" enterKeyHint="send"
           onPaste={e => {
             // Something longer than one item: show what was understood before adding it.
             const text = e.clipboardData.getData('text').trim()
             if (!input.trim() && (/\n/.test(text) || text.length > 40)) { e.preventDefault(); onPasteMessage(text) }
           }}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSubmit() } }}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              if (suggestions[at]) onSuggestion(suggestions[at])
+              else onSubmit()
+              setAt(-1)
+            } else if (wide && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && suggestions.length) {
+              e.preventDefault()
+              const n = suggestions.length + 1
+              setAt(i => ((i + 1 + (e.key === 'ArrowDown' ? 1 : n - 1)) % n) - 1)
+            }
+          }}
         />
-        {(!input.trim() && shop) || (
+        {wide ? <button className="btn" type="submit" disabled={!input.trim()} data-testid="quick_add_button">{t('add')}</button> : (!input.trim() && shop) || (
           <button className="send" type="submit" disabled={!input.trim()} aria-label={t('add')} data-testid="quick_add_button"><Icon name="add" /></button>
         )}
       </form>
+      {wide && chips}
     </>
   )
 }
@@ -341,11 +441,15 @@ function ShareDialog({ list, myEmail, isOwner, onClose }: { list: ShoppingList; 
   const [invalid, setInvalid] = useState(false)
   const appUrl = location.origin + location.pathname
   const inviteText = t('invite_text', list.name, appUrl)
+  /** Who was just added, to go on to sending them the link. */
+  const [added, setAdded] = useState<string | null>(null)
   const add = () => {
-    if (!isValidEmail(email)) { setInvalid(true); return }
+    if (!isValidEmail(email)) { setInvalid(true); return false }
     void repo.shareList(list.id, email)
+    setAdded(normalizeEmail(email))
     setEmail('')
     setInvalid(false)
+    return true
   }
   const invite = async () => {
     if (navigator.share) { await navigator.share({ title: t('share_list'), text: inviteText }).catch(() => {}) }
@@ -353,8 +457,8 @@ function ShareDialog({ list, myEmail, isOwner, onClose }: { list: ShoppingList; 
   }
   return (
     <Dialog title={t('share_list')} onClose={onClose} testId="share_dialog" actions={<>
-      <button className="btn text" onClick={invite}>{t('send_invite')}</button>
-      <button className="btn" onClick={onClose}>{t('done')}</button>
+      <button className={`btn${added ? ' text' : ''}`} onClick={() => { if (!email.trim() || add()) onClose() }} data-testid="share_done">{t('done')}</button>
+      {(added || list.memberEmails.length > 1) && <button className={`btn${added ? '' : ' tonal'}`} onClick={invite} data-testid="send_invite">{t('send_invite')}</button>}
     </>}>
       <p className="muted" style={{ marginTop: 0 }}>{t('share_explain')}</p>
       <div className="option-list">
@@ -364,7 +468,7 @@ function ShareDialog({ list, myEmail, isOwner, onClose }: { list: ShoppingList; 
             <div style={{ flex: 1, minWidth: 0, marginInlineStart: 8 }}>
               <div style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{list.memberNames[e] ?? e}</div>
               <div className="muted small" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {e === list.ownerEmail ? t('owner') : list.memberNames[e] ? e : `${t('invited')}: ${e}`}
+                {e === list.ownerEmail ? t('owner') : list.memberNames[e] ? e : t('invited')}
               </div>
             </div>
             {isOwner && e !== myEmail && <IconButton icon="close" label={t('remove')} onClick={() => void repo.unshareList(list.id, e)} testId={`remove_member_${e}`} />}
@@ -372,10 +476,11 @@ function ShareDialog({ list, myEmail, isOwner, onClose }: { list: ShoppingList; 
         ))}
       </div>
       <form className="row-flex" style={{ marginTop: 12 }} onSubmit={e => { e.preventDefault(); add() }}>
-        <input className="input" type="email" value={email} onChange={e => { setEmail(e.target.value); setInvalid(false) }} placeholder={t('invite_by_email')} data-testid="share_email" />
-        <IconButton icon="add" label={t('add')} onClick={add} testId="share_add" />
+        <input className="input" type="email" autoComplete="off" spellCheck={false} aria-label={t('invite_by_email')} value={email} onChange={e => { setEmail(e.target.value); setInvalid(false) }} placeholder={t('invite_by_email')} data-testid="share_email" />
+        <button className="btn tonal" type="submit" disabled={!email.trim()} data-testid="share_add">{t('add')}</button>
       </form>
-      {invalid && <div className="error-text">{t('invalid_email')}</div>}
+      {invalid && <div className="error-text" role="alert">{t('invalid_email')}</div>}
+      {added && <p className="added-note" role="status" data-testid="invite_next">{t('invite_next', added)}</p>}
     </Dialog>
   )
 }

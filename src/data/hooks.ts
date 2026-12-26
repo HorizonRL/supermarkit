@@ -147,7 +147,8 @@ export function useAllTrips(): TripRecord[] | undefined {
   }, [repo, key])
 
   return useMemo(() => {
-    if (!lists) return undefined
+    // Until every list has answered, "no trips" can't be told from "still loading".
+    if (!lists || lists.some(l => !byList[l.id])) return undefined
     const records = lists.flatMap(l =>
       (byList[l.id] ?? []).map(session => ({ session, listId: l.id, listName: l.name, listEmoji: l.emoji })),
     )
@@ -158,6 +159,21 @@ export function useAllTrips(): TripRecord[] | undefined {
 export function useVoiceListId() {
   const { repo, user } = useApp()
   return useLive<string | null>(cb => repo.watchVoiceListId(cb), [repo, user.uid])
+}
+
+const WIDE = '(min-width: 1000px)'
+
+/** Whether the window has room for the desktop layout: a sidebar, columns and side panels. */
+export function useWide(): boolean {
+  const [wide, setWide] = useState(() => matchMedia(WIDE).matches)
+  useEffect(() => {
+    const m = matchMedia(WIDE)
+    const h = () => setWide(m.matches)
+    h()
+    m.addEventListener('change', h)
+    return () => m.removeEventListener('change', h)
+  }, [])
+  return wide
 }
 
 /** AI assistants I let into my lists. */

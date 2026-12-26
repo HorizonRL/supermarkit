@@ -1,24 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { useApp, useScreenOn, useStores, useTrip } from '../../data/hooks'
+import { type KeyboardEvent as KeyDown, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useApp, useFrequent, useScreenOn, useStores, useTrip, useWide } from '../../data/hooks'
 import { updateSettings, useSettings } from '../../data/settings'
 import {
   canMarkItems, canTransition, filterTrip, type FinishMode, type Progress, formatQuantity, groupByStoreOrder, learnItemOrder, onTap, onToggleNotFound, parsePrice,
   progress, stepFor, type TripItem, tripItems,
 } from '../../domain/session'
+import { QuickAdd } from '../../domain/quickAdd'
+import { findDuplicate, resolveItem } from '../../domain/suggestions'
 import { useI18n } from '../../i18n'
 import { type Category, type ItemState, type SessionState, type ShoppingSession, type Store } from '../../model'
 import {
   CategoryHeader, Dialog, EmptyState, IconButton, ItemThumb, Menu, Sheet, StopwatchBadge, TopBar, useFolded, useSnackbar,
 } from '../components/common'
 import { Icon } from '../components/icons'
+import { useSlashKey } from '../components/useSlashKey'
+import { PriceField } from './Trips'
 
 const SETTLE_MS = 1500
 
 export function TripScreen() {
   const { listId = '', sessionId = '' } = useParams()
   const entry = useMemo(() => ({ listId, sessionId }), [listId, sessionId])
-  const { t, unit, category } = useI18n()
+  const { t, unit, category, plural } = useI18n()
   const { repo, user } = useApp()
   const nav = useNavigate()
   const snack = useSnackbar()
@@ -28,8 +32,15 @@ export function TripScreen() {
 
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  useSlashKey(searchRef)
   const [cats, setCats] = useState<Set<Category>>(new Set())
-  const [dialog, setDialog] = useState<'finish' | 'store' | 'cancel' | null>(null)
+  const frequent = useFrequent() ?? []
+  // Back from adding a store: go on choosing.
+  const { state: came, pathname } = useLocation()
+  const pickStore = !!(came as { pickStore?: boolean } | null)?.pickStore
+  const [dialog, setDialog] = useState<'finish' | 'store' | 'cancel' | null>(pickStore ? 'store' : null)
+  useEffect(() => { if (pickStore) nav(pathname, { replace: true }) }, [pickStore, nav, pathname])
   const [actionsFor, setActionsFor] = useState<TripItem | null>(null)
   const [tookFor, setTookFor] = useState<TripItem | null>(null)
   const leaving = useRef(false)
@@ -55,7 +66,8 @@ export function TripScreen() {
   const visible = matching.filter(inPlace)
   const missing = matching.filter(r => !inPlace(r) && r.state === 'NOT_FOUND')
   const cart = matching.filter(r => !inPlace(r) && r.state === 'PICKED').sort((a, b) => (b.pickedAt ?? 0) - (a.pickedAt ?? 0))
-  const cartOpen = folded.has('cart_open') || !!query.trim()
+  const wide = useWide()
+  const cartOpen = wide || folded.has('cart_open') || !!query.trim()
   useScreenOn(state === 'SHOPPING')
   const order = lead?.categoryOrder ?? []
   const groups = groupByStoreOrder(visible, order, r => r.item, lead?.itemOrder)
@@ -91,7 +103,7 @@ export function TripScreen() {
     hold(r)
     void repo.setItemState(partOf(r), r.item.id, to)
     if (to !== 'NOT_PICKED') {
-      snack(`${r.item.name} · ${t(to === 'PICKED' ? 'in_cart' : 'didnt_find')}`, {
+      snack(`${r.item.name}: ${t(to === 'PICKED' ? 'in_cart' : 'didnt_find')}`, {
         label: t('undo'), run: () => void repo.setItemState(partOf(r), r.item.id, r.state, r.pickedQty, r.pickedAt),
       })
     }
@@ -111,21 +123,130 @@ export function TripScreen() {
   const emojisUnique = new Set(loaded.map(x => x.list!.emoji)).size === loaded.length
   const badgeOf = (id: string) => { const l = listOf(id); return l ? (emojisUnique ? l.emoji : l.name) : undefined }
 
+  /** Something remembered in the store goes on the list too, so everyone following sees it. */
+  const addHere = async (partListId: string) => {
+    const part = loaded.find(x => x.part.listId === partListId)!
+    const item = resolveItem(QuickAdd.parseOne(query.trim()), frequent)
+    setQuery('')
+    setSearching(false)
+    setCats(new Set())
+    await repo.addOrMerge(partListId, part.items!, [item])
+    snack(t('added_to_trip', item.name))
+  }
+  const typed = query.trim() ? QuickAdd.parseOne(query.trim()).name : ''
+  const canAdd = !!typed && state !== 'FINISHED' && !findDuplicate(rows.map(r => r.item), typed)
+
   const row = (r: TripItem) => (
     <TripRow key={r.key} row={r} enabled={state === 'SHOPPING'} listEmoji={multi ? badgeOf(r.listId) : undefined}
       onTap={() => tap(r)} onMore={() => setActionsFor(r)} />
   )
+
+  const status = <div className={`status ${state}`} data-testid="session_status">
+      <div className="state">
+        <span className="big" data-testid={state === 'SHOPPING' ? 'progress_text' : 'session_state'}>
+          {state === 'SHOPPING' && p.total > 0 ? (p.remaining ? plural('left_n', p.remaining) : t('none_left')) : t(state === 'PREPARE' ? 'state_prepare' : state === 'SHOPPING' ? 'state_shopping' : 'state_finished')}
+        </span>
+        {settings.showStopwatch && (lead.shoppingStartedAt != null || lead.shoppingElapsedMs > 0) && <StopwatchBadge session={lead} />}
+      </div>
+      {/* The way through the store: a stretch per aisle, filling up as its items are dealt with. */}
+      {state === 'PREPARE' ? <div className="muted">{t('prepare_explain')}</div> : p.total > 0 && (
+        <div className="route" role="progressbar" aria-label={t('progress_done', p.done, p.total)} aria-valuenow={p.done} aria-valuemax={p.total}>
+          {route.map(a => <div key={a.category} data-aisle={a.category} style={{ flex: a.total }}><div style={{ width: `${(a.done / a.total) * 100}%` }} /></div>)}
+        </div>
+      )}
+      {(state !== 'PREPARE' || lead.startedBy !== user.uid) && (
+        <div className="muted small status-line">
+          {state !== 'PREPARE' && p.total > 0 && <span data-testid="picked_text">{t('picked_n', p.picked, p.total)}</span>}
+          {p.notFound > 0 && <span style={{ color: 'var(--error)' }}>{t('missing_n', p.notFound)}</span>}
+          {lead.startedBy !== user.uid && <span>{t('started_by', lead.startedByName)}</span>}
+        </div>
+      )}
+    </div>
+  const onEnter = (e: KeyDown) => { if (e.key === 'Enter' && canAdd && !multi) void addHere(loaded[0].part.listId) }
+  const search = searching && (
+      <div className="pad" style={{ marginBottom: 6 }}>
+        <input className="input" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onEnter} placeholder={t('search_or_add')} aria-label={t('search_or_add')} enterKeyHint="done" data-testid="session_search" type="search" autoFocus />
+      </div>
+    )
+  const adding = canAdd && (
+    <div className="add-here">
+      {loaded.map(x => (
+        <button key={x.part.listId} className="btn block" onClick={() => void addHere(x.part.listId)} data-testid="add_to_trip">
+          <Icon name="add" /><span className="clip">{multi ? t('add_to_trip_list', typed, `${x.list!.emoji} ${x.list!.name}`) : t('add_to_trip', typed)}</span>
+        </button>
+      ))}
+    </div>
+  )
+  // Aisles to choose from come with the search; without it the next items get the room.
+  const chips = searching && route.length > 1 && (
+      <div className="chips pad" style={{ paddingBottom: 0 }}>
+        {route.map(a => (
+          <button key={a.category} className={`chip${cats.has(a.category) ? ' on' : a.done === a.total ? ' done' : ''}`} data-aisle={a.category}
+            data-testid={`filter_${a.category}`} aria-pressed={cats.has(a.category)} onClick={() => setCats(s => {
+              const n = new Set(s)
+              if (n.has(a.category)) n.delete(a.category); else n.add(a.category)
+              return n
+            })}>{a.done === a.total ? <Icon name="tick" /> : <span className="dot" />}{category(a.category)}</button>
+        ))}
+      </div>
+    )
+  const done = p.total > 0 && p.remaining === 0 && state !== 'FINISHED' && (
+      <div className="done-card" data-testid="all_done">
+        <Icon name="check" />
+        <div className="title">{t('all_done_title')}</div>
+        <div className="muted">{t('all_done_body')}</div>
+        {wide && <button className="btn block" onClick={() => setDialog('finish')} data-testid="finish_inline">{t('finish_shopping')}</button>}
+      </div>
+    )
+  const aisles = <>
+    {p.total === 0 && <EmptyState icon="cart" title={t('trip_empty_title')} body={t('trip_empty_body')} />}
+    {matching.length === 0 && p.total > 0 && !canAdd && <EmptyState icon="search" title={t('no_matches')} />}
+    {groups.map(g => (
+      <section key={g.category} className="aisle">
+        <CategoryHeader category={g.category} count={g.items.length} folded={folded.has(g.category)} onToggle={() => toggleFold(g.category)} />
+        {!folded.has(g.category) && <div className="panel">{g.items.map(row)}</div>}
+      </section>
+    ))}
+  </>
+  const remember = state !== 'FINISHED' && !query.trim() && (
+    <button className="note-link" data-testid="remember" onClick={() => {
+      if (wide) { searchRef.current?.focus(); return }
+      setSearching(true)
+      scrollTo({ top: 0 })
+    }}><Icon name="add" />{t('forgot_something')}</button>
+  )
+  const handled = <>
+    {missing.length > 0 && (
+      <section data-testid="missing_section">
+        <div className="collapse-header"><span>{t('didnt_find')} ({missing.length})</span></div>
+        <div className="panel">{missing.map(row)}</div>
+      </section>
+    )}
+    {cart.length > 0 && (
+      <section data-testid="cart_section">
+        <button className="collapse-header" onClick={() => toggleFold('cart_open')} aria-expanded={cartOpen} data-testid="cart_toggle">
+          <span>{t('in_cart')} ({cart.length})</span>
+          <Icon name="expand" className={cartOpen ? 'rot' : ''} />
+        </button>
+        {cartOpen && <div className="panel">{cart.map(row)}</div>}
+      </section>
+    )}
+  </>
+  const action = state !== 'FINISHED' && (state === 'PREPARE'
+            ? <button className="btn block" onClick={() => moveTo('SHOPPING')} data-testid="go_shopping">{t('go_shopping')}</button>
+            : <button className="btn block" onClick={() => setDialog('finish')} data-testid="finish_shopping">{t('finish_shopping')}</button>)
 
   return (
     <div className="screen">
       <TopBar
         back
         title={title}
-        subtitle={state !== 'FINISHED' && stores.length > 0
+        subtitle={state !== 'FINISHED'
           ? <button className="store-switch" onClick={() => setDialog('store')} data-testid="session_store_name"><Icon name="store" /><span className="clip">{lead.storeName ?? t('which_store')}</span><Icon name="expand" /></button>
           : <span data-testid="session_store_name">{lead.storeName ?? t('default_order')}</span>}
         actions={<>
-          <IconButton icon="search" label={t('search_items')} on={searching} testId="search_toggle" onClick={() => { setSearching(!searching); setQuery('') }} />
+          {wide && <input ref={searchRef} className="input top-search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onEnter} placeholder={t('search_or_add')} aria-label={t('search_or_add')} type="search" data-testid="session_search" />}
+          {!wide && <IconButton icon="search" label={t('search_or_add')} on={searching} testId="search_toggle" onClick={() => { setSearching(!searching); setQuery(''); setCats(new Set()) }} />}
           {state !== 'FINISHED' && (
             <Menu testId="session_menu" items={[
               { icon: 'store', label: t('change_store'), onClick: () => setDialog('store'), testId: 'change_store' },
@@ -137,85 +258,15 @@ export function TripScreen() {
       />
 
       <div className="content">
-        <div className={`status ${state}`} data-testid="session_status">
-          <div className="state">
-            <span className="big" data-testid={state === 'SHOPPING' ? 'progress_text' : 'session_state'}>
-              {state === 'SHOPPING' && p.total > 0 ? t('progress_done', p.done, p.total) : t(state === 'PREPARE' ? 'state_prepare' : state === 'SHOPPING' ? 'state_shopping' : 'state_finished')}
-            </span>
-            {settings.showStopwatch && (lead.shoppingStartedAt != null || lead.shoppingElapsedMs > 0) && <StopwatchBadge session={lead} />}
+        {wide ? (
+          <div className="cols">
+            <div className="lead">{adding}<div className="aisles">{aisles}</div>{remember}</div>
+            <aside className="side">{status}{!done && action}{done}{handled}</aside>
           </div>
-          {/* The way through the store: a stretch per aisle, filling up as its items are dealt with. */}
-          {state === 'PREPARE' ? <div className="muted">{t('prepare_explain')}</div> : p.total > 0 && (
-            <div className="route" role="progressbar" aria-label={t('progress_done', p.done, p.total)} aria-valuenow={p.done} aria-valuemax={p.total}>
-              {route.map(a => <div key={a.category} data-aisle={a.category} style={{ flex: a.total }}><div style={{ width: `${(a.done / a.total) * 100}%` }} /></div>)}
-            </div>
-          )}
-          {(p.notFound > 0 || lead.startedBy !== user.uid) && (
-            <div className="muted small">
-              {p.notFound > 0 && <div>{t('progress_detail', p.picked, p.notFound)}</div>}
-              {lead.startedBy !== user.uid && <div>{t('started_by', lead.startedByName)}</div>}
-            </div>
-          )}
-        </div>
-
-        {searching && (
-          <div className="pad" style={{ marginBottom: 6 }}>
-            <input className="input" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('search_items')} data-testid="session_search" type="search" autoFocus />
-          </div>
-        )}
-        {route.length > 1 && (
-          <div className="chips pad" style={{ paddingBottom: 0 }}>
-            {route.map(a => (
-              <button key={a.category} className={`chip${cats.has(a.category) ? ' on' : a.done === a.total ? ' done' : ''}`} data-aisle={a.category}
-                data-testid={`filter_${a.category}`} aria-pressed={cats.has(a.category)} onClick={() => setCats(s => {
-                  const n = new Set(s)
-                  if (n.has(a.category)) n.delete(a.category); else n.add(a.category)
-                  return n
-                })}>{a.done === a.total ? <Icon name="tick" /> : <span className="dot" />}{category(a.category)}</button>
-            ))}
-          </div>
-        )}
-
-        {p.total > 0 && p.remaining === 0 && state !== 'FINISHED' && (
-          <div className="done-card" data-testid="all_done">
-            <Icon name="check" />
-            <div className="title">{t('all_done_title')}</div>
-            <div className="muted">{t('all_done_body')}</div>
-            <button className="btn block" onClick={() => setDialog('finish')} data-testid="finish_inline">{t('finish_shopping')}</button>
-          </div>
-        )}
-        {p.total === 0 && <EmptyState icon="cart" title={t('trip_empty_title')} body={t('trip_empty_body')} />}
-        {matching.length === 0 && p.total > 0 && <EmptyState icon="search" title={t('no_matches')} />}
-        {groups.map(g => (
-          <section key={g.category} className="aisle">
-            <CategoryHeader category={g.category} count={g.items.length} folded={folded.has(g.category)} onToggle={() => toggleFold(g.category)} />
-            {!folded.has(g.category) && <div className="panel">{g.items.map(row)}</div>}
-          </section>
-        ))}
-        {missing.length > 0 && (
-          <section data-testid="missing_section">
-            <div className="collapse-header"><span>{t('didnt_find')} ({missing.length})</span></div>
-            <div className="panel">{missing.map(row)}</div>
-          </section>
-        )}
-        {cart.length > 0 && (
-          <section data-testid="cart_section">
-            <button className="collapse-header" onClick={() => toggleFold('cart_open')} aria-expanded={cartOpen} data-testid="cart_toggle">
-              <span>{t('in_cart')} ({cart.length})</span>
-              <Icon name="expand" className={cartOpen ? 'rot' : ''} />
-            </button>
-            {cartOpen && <div className="panel">{cart.map(row)}</div>}
-          </section>
-        )}
+        ) : <>{status}{search}{chips}{adding}{done}{aisles}{remember}{handled}</>}
       </div>
 
-      {state !== 'FINISHED' && (
-        <div className="bottom-bar">
-          {state === 'PREPARE'
-            ? <button className="btn block" onClick={() => moveTo('SHOPPING')} data-testid="go_shopping">{t('go_shopping')}</button>
-            : <button className="btn block" onClick={() => setDialog('finish')} data-testid="finish_shopping">{t('finish_shopping')}</button>}
-        </div>
-      )}
+      {!wide && action && <div className="bottom-bar">{action}</div>}
 
       {actionsFor && (
         <Sheet onClose={() => setActionsFor(null)} label={t('item_actions')}>
@@ -261,12 +312,13 @@ export function TripScreen() {
         }} />
       )}
       {dialog === 'store' && (
-        <StorePicker stores={stores} currentId={lead.storeId} onClose={() => setDialog(null)} onPick={s => { void repo.changeTripStore(sessions, s); updateSettings({ lastStoreId: s?.id ?? null }); setDialog(null) }} />
+        <StorePicker stores={stores} currentId={lead.storeId} onClose={() => setDialog(null)}
+          onNew={() => { nav(pathname, { replace: true, state: { pickStore: true } }); nav('/stores/new') }} onPick={s => { void repo.changeTripStore(sessions, s); updateSettings({ lastStoreId: s?.id ?? null }); setDialog(null) }} />
       )}
       {dialog === 'cancel' && (
         <Dialog title={t('cancel_session')} onClose={() => setDialog(null)} actions={<>
           <button className="btn text" onClick={() => setDialog(null)}>{t('keep')}</button>
-          <button className="btn text danger" data-testid="confirm_cancel_session" onClick={async () => {
+          <button className="btn destroy" data-testid="confirm_cancel_session" onClick={async () => {
             setDialog(null)
             leaving.current = true
             await repo.cancelTrip(sessions)
@@ -283,13 +335,14 @@ export function TripScreen() {
 function TripRow({ row, enabled, listEmoji, onTap, onMore }: {
   row: TripItem; enabled: boolean; listEmoji?: string; onTap: () => void; onMore: () => void
 }) {
-  const { t, amount } = useI18n()
+  const { t, short } = useI18n()
   const picked = row.state === 'PICKED'
   const nf = row.state === 'NOT_FOUND'
   const { item } = row
   const detail = nf ? t('didnt_find')
-    : picked && row.pickedQty != null ? t('took_of', formatQuantity(row.pickedQty), amount(item.quantity, item.unit))
-    : amount(item.quantity, item.unit)
+    : picked && row.pickedQty != null ? t('took_of', formatQuantity(row.pickedQty), short(item.quantity, item.unit))
+    // One of something is what anyone would take: only say so when it's more.
+    : item.unit === 'unit' && item.quantity === 1 ? '' : short(item.quantity, item.unit)
   return (
     <div className={`row${picked ? ' picked' : ''}`} data-testid={`session_item_${item.name}`} data-state={row.state}>
       <button className={`check${picked ? ' on' : nf ? ' nf' : ''}`} style={{ opacity: enabled || picked || nf ? 1 : 0.4 }}
@@ -338,6 +391,8 @@ function FinishDialog({ multi, progress: p, onClose, onConfirm }: {
   const { finishMode } = useSettings()
   const [price, setPrice] = useState('')
   const [mode, setMode] = useState<FinishMode>(finishMode)
+  const [choosing, setChoosing] = useState(false)
+  const paid = parsePrice(price)
   const modes: [FinishMode, string, string][] = [
     ['noNeed', t('fm_no_need'), t('fm_no_need_explain')],
     ['remove', t('fm_remove'), t('fm_remove_explain')],
@@ -346,44 +401,50 @@ function FinishDialog({ multi, progress: p, onClose, onConfirm }: {
   return (
     <Dialog title={t('finish_shopping')} onClose={onClose} testId="finish_dialog" actions={<>
       <button className="btn text" onClick={onClose}>{t('cancel')}</button>
-      <button className="btn" onClick={() => onConfirm(parsePrice(price), mode)} data-testid="confirm_finish">{t('finish_and_log')}</button>
+      <button className="btn" onClick={() => onConfirm(paid, mode)} data-testid="confirm_finish">{t(paid == null ? 'finish_no_price' : 'finish_and_log')}</button>
     </>}>
       <div className="stack">
         <div className="summary-row" data-testid="finish_summary">
-          <span>{t('sum_picked', p.picked)}</span><span>{t('sum_not_found', p.notFound)}</span><span>{t('sum_left', p.remaining)}</span>
+          <span>{t('sum_picked', p.picked)}</span>
+          {p.notFound > 0 && <span>{t('sum_not_found', p.notFound)}</span>}
+          {p.remaining > 0 && <span>{t('sum_left', p.remaining)}</span>}
         </div>
-        {p.remaining > 0 && <div className="muted small">{t('finish_left_note')}</div>}
+        {p.remaining + p.notFound > 0 && <div className="muted small">{t('finish_left_note')}</div>}
+        <PriceField label={multi ? t('total_price_multi') : t('total_price')} value={price} onChange={setPrice} autoFocus />
         <div className="field">
-          <label htmlFor="price">{multi ? t('total_price_multi') : t('total_price')}</label>
-          <input id="price" className="input big" inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} placeholder="0.00" data-testid="price_field" />
-        </div>
-        <div className="field">
-          <label>{t('fm_title')}</label>
-          <div className="choice-list" role="radiogroup">
+          <span className="label" id="fm_title">{t('fm_title')}</span>
+          {/* Usually the same every time: show the last answer, and the others on request. */}
+          {!choosing && (
+            <button type="button" className="chosen" onClick={() => setChoosing(true)} data-testid="fm_change">
+              <span className="grow">{modes.find(m => m[0] === mode)![1]}</span><b>{t('change')}</b>
+            </button>
+          )}
+          {choosing && <div className="choice-list" role="radiogroup" aria-labelledby="fm_title">
             {modes.map(([m, title, explain]) => (
               <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)} data-testid={`fm_${m}`}>
                 <Icon name={mode === m ? 'check' : 'circle'} />
                 <span><div>{title}</div><div className="muted small">{explain}</div></span>
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       </div>
     </Dialog>
   )
 }
 
-function StorePicker({ stores, currentId, onClose, onPick }: { stores: Store[]; currentId: string | null; onClose: () => void; onPick: (s: Store | null) => void }) {
+function StorePicker({ stores, currentId, onClose, onPick, onNew }: { stores: Store[]; currentId: string | null; onClose: () => void; onNew: () => void; onPick: (s: Store | null) => void }) {
   const { t } = useI18n()
   return (
     <Dialog title={t('change_store')} onClose={onClose} actions={<button className="btn text" onClick={onClose}>{t('close')}</button>}>
       <div className="option-list">
         {[null, ...stores].map(s => (
-          <button key={s?.id ?? '-'} onClick={() => onPick(s)} data-testid={`pick_store_${s?.name ?? 'none'}`}>
+          <button key={s?.id ?? '-'} role="radio" aria-checked={(s?.id ?? null) === currentId} onClick={() => onPick(s)} data-testid={`pick_store_${s?.name ?? 'none'}`}>
             <Icon name={(s?.id ?? null) === currentId ? 'check' : 'circle'} />
             {s ? s.name : t('no_store_default_order')}
           </button>
         ))}
+        <button onClick={onNew} data-testid="pick_new_store"><Icon name="add" />{t('new_store')}</button>
       </div>
     </Dialog>
   )

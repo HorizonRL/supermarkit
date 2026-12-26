@@ -33,7 +33,8 @@ export function PricesScreen() {
           : !index || !items ? <Loading />
           : needed.length === 0 ? <EmptyState icon="receipt" title={t('prices_empty')} />
           : (
-            <>
+            <div className="split">
+              <div>
               <div className="cards" style={{ paddingBottom: 8 }}>
                 {totals.map((c, rank) => (
                   <div key={c.chain.id} className={`card chain-card${rank === 0 ? ' best' : ''}`} data-testid={`chain_${c.chain.id}`}>
@@ -45,18 +46,21 @@ export function PricesScreen() {
                         {c.estimated > 0 && `, ${t('estimated_n', c.estimated)}`}
                       </div>
                     </div>
-                    <div className="chain-total" data-testid={`total_${c.chain.id}`}>₪{price(c.total)}</div>
+                    <div className="chain-total" data-testid={`total_${c.chain.id}`}>{price(c.total)}</div>
                   </div>
                 ))}
               </div>
               <p className="hint">{t('prices_note', date(new Date(index.updated).getTime()))}</p>
+              </div>
 
+              <div>
               <div className="section-title">{t('prices_items')}</div>
               <div className="panel">{quotes.map(q => (
                 <QuoteRow key={q.item.id} q={q} index={index} open={open === q.item.id}
                   onToggle={() => setOpen(open === q.item.id ? null : q.item.id)} onPick={() => setPicking(q.item)} />
               ))}</div>
-            </>
+              </div>
+            </div>
           )}
       </div>
       {picking && index && <ProductPicker index={index} item={picking} listId={listId} onClose={() => setPicking(null)} />}
@@ -65,7 +69,7 @@ export function PricesScreen() {
 }
 
 function QuoteRow({ q, index, open, onToggle, onPick }: { q: ItemQuote; index: PriceIndex; open: boolean; onToggle: () => void; onPick: () => void }) {
-  const { t, price, amount } = useI18n()
+  const { t, price, short } = useI18n()
   const costs = q.perChain.filter(c => c != null).map(c => c!.cost)
   const min = costs.length ? Math.min(...costs) : null
   const loose = isLoose(q.item)
@@ -74,13 +78,13 @@ function QuoteRow({ q, index, open, onToggle, onPick }: { q: ItemQuote; index: P
       <button className="row" onClick={onToggle} aria-expanded={open} data-testid={`quote_${q.item.name}`}>
         {q.item.picture && <ItemThumb picture={q.item.picture} category={q.item.category} size={44} />}
         <div className="grow">
-          <div className="name">{q.item.name} <span className="muted small">{amount(q.item.quantity, q.item.unit)}</span></div>
+          <div className="name">{q.item.name} <span className="muted small">{short(q.item.quantity, q.item.unit)}</span></div>
           <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {q.product ? (loose ? t('loose_by_weight') : q.product.name) : t('no_product_found')}
           </div>
         </div>
         <div style={{ textAlign: 'end' }}>
-          {min != null ? <><div className="small muted">{t('from')}</div><b>₪{price(min)}</b></> : <span className="muted">—</span>}
+          {min != null ? <><div className="small muted">{t('from')}</div><b>{price(min)}</b></> : <span className="muted">—</span>}
         </div>
       </button>
       {open && (
@@ -95,13 +99,13 @@ function QuoteRow({ q, index, open, onToggle, onPick }: { q: ItemQuote; index: P
                     {c.similar ? `≈ ${c.product.name}` : loose ? c.product.name : ''}
                   </span>
                 ) : <span className="muted small" style={{ flex: 2 }}>{t('not_sold')}</span>}
-                <b style={{ minWidth: 64, textAlign: 'end' }}>{c ? `${c.approx ? '~' : ''}₪${price(c.cost)}` : '—'}</b>
+                <b style={{ minWidth: 64, textAlign: 'end' }}>{c ? `${c.approx ? '~' : ''}${price(c.cost)}` : '—'}</b>
               </div>
             )
           })}
           {q.product && !loose && (
             <div className="muted small" style={{ marginTop: 4 }}>
-              {q.product.name}{q.product.size ? ` · ${formatQuantity(q.product.size)} ${q.product.sizeUnit}` : ''}
+              {q.product.name}{q.product.size ? `, ${formatQuantity(q.product.size)} ${q.product.sizeUnit}` : ''}
             </div>
           )}
           <button className="btn tonal" style={{ marginTop: 8 }} onClick={onPick} data-testid={`pick_${q.item.name}`}>
@@ -139,9 +143,9 @@ function ProductPicker({ index, item, listId, onClose }: { index: PriceIndex; it
               <Icon name={item.barcode === p.code ? 'check' : 'circle'} />
               <span className="grow">
                 <div>{p.name}</div>
-                <div className="muted small">{t('sold_in', p.sold, index.chains.length)}{p.weighted ? ` · ${t('per_kg')}` : ''}</div>
+                <div className="muted small">{t('sold_in', p.sold, index.chains.length)}{p.weighted ? `, ${t('per_kg')}` : ''}</div>
               </span>
-              <b>₪{price(Math.min(...prices))}</b>
+              <b>{price(Math.min(...prices))}</b>
             </button>
           )
         })}

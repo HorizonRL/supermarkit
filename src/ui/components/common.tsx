@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, type KeyboardEvent as KeyDown, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { watchClose } from '../../data/back'
@@ -44,13 +44,21 @@ export function Menu({ items, testId }: { items: (false | { icon?: IconName; lab
   const [open, setOpen] = useState(false)
   const { t } = useI18n()
   useEscape(() => setOpen(false), open)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (open) box.current?.querySelector('button')?.focus({ preventScroll: true }) }, [open])
+  const arrows = (e: KeyDown) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const all = [...box.current!.querySelectorAll('button')]
+    all[(all.indexOf(document.activeElement as HTMLButtonElement) + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus()
+  }
   return (
     <>
       <IconButton icon="more" label={t('more')} onClick={() => setOpen(true)} testId={testId} />
       {open && (
         <>
           <div className="menu-catcher" onClick={() => setOpen(false)} />
-          <div className="menu" role="menu">
+          <div className="menu" role="menu" ref={box} onKeyDown={arrows}>
             {items.filter(Boolean).map(i => i && (
               <button key={i.label} role="menuitem" className={i.danger ? 'danger' : undefined} data-testid={i.testId} onClick={() => { setOpen(false); i.onClick() }}>
                 {i.icon && <Icon name={i.icon} />}
@@ -78,20 +86,62 @@ function useEscape(onClose: () => void, open = true) {
   }, [open])
 }
 
+/**
+ * Keyboard focus moves into what just opened, stays inside while it's open, and returns to where it was.
+ * Spread the result on the dialog's element.
+ */
+function useKeepFocus() {
+  const ref = useRef<HTMLDivElement>(null)
+  // Read while rendering: by the time the effect runs, a field inside may have taken the focus.
+  const [before] = useState(() => document.activeElement as HTMLElement | null)
+  useEffect(() => {
+    const el = ref.current!
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true })
+    return () => {
+      // Not into a text field: on a phone that would bring up the keyboard.
+      if (document.activeElement === document.body && before?.isConnected && !before.matches('input, textarea')) before.focus({ preventScroll: true })
+    }
+  }, [before])
+  const onKeyDown = (e: KeyDown) => {
+    if (e.key !== 'Tab') return
+    const all = [...ref.current!.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href]')].filter(x => !x.matches(':disabled') && x.offsetParent)
+    const edge = e.shiftKey ? all[0] : all.at(-1)
+    if (!all.length || document.activeElement === edge || document.activeElement === ref.current) {
+      e.preventDefault()
+      ;(e.shiftKey ? all.at(-1) : all[0])?.focus()
+    }
+  }
+  return { ref, onKeyDown, tabIndex: -1 }
+}
+
 export function Sheet({ onClose, children, label }: { onClose: () => void; children: ReactNode; label?: string }) {
   useEscape(onClose)
+  const focus = useKeepFocus()
   return (
     <div className="scrim" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={label}>{children}</div>
+      <div className="sheet" {...focus} role="dialog" aria-modal="true" aria-label={label}>{children}</div>
     </div>
+  )
+}
+
+/** Wide screens: shows beside the page what a phone shows in a sheet over it. */
+export function SidePanel({ onClose, children, label }: { onClose: () => void; children: ReactNode; label: string }) {
+  const { t } = useI18n()
+  useEscape(onClose)
+  return (
+    <section className="side-card" aria-label={label} data-testid="side_panel">
+      <div className="side-card-head"><h2>{label}</h2><IconButton icon="close" label={t('close')} onClick={onClose} testId="close_panel" /></div>
+      {children}
+    </section>
   )
 }
 
 export function Dialog(props: { title: ReactNode; onClose: () => void; children?: ReactNode; actions: ReactNode; testId?: string }) {
   useEscape(props.onClose)
+  const focus = useKeepFocus()
   return (
     <div className="scrim center" onClick={e => { if (e.target === e.currentTarget) props.onClose() }}>
-      <div className="dialog" role="dialog" aria-modal="true" data-testid={props.testId}>
+      <div className="dialog" {...focus} role="dialog" aria-modal="true" aria-label={typeof props.title === 'string' ? props.title : undefined} data-testid={props.testId}>
         <h2>{props.title}</h2>
         {props.children}
         <div className="actions">{props.actions}</div>
@@ -174,7 +224,7 @@ const AMOUNT_OPEN_MS = 4000
 
 /** An item's amount. Tapping it opens - and + in its place, which close by themselves. */
 export function Amount(props: { quantity: number; unit: QtyUnit; onMinus: () => void; onPlus: () => void; testPrefix?: string }) {
-  const { t, amount } = useI18n()
+  const { t, amount, short } = useI18n()
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!open) return
@@ -183,17 +233,17 @@ export function Amount(props: { quantity: number; unit: QtyUnit; onMinus: () => 
   }, [open, props.quantity])
   if (open) return <QtyStepper {...props} />
   return (
-    <button type="button" className="amount" aria-label={`${t('amount')}: ${amount(props.quantity, props.unit)}`} data-testid={`${props.testPrefix}amount`}
-      onClick={e => { e.stopPropagation(); setOpen(true) }} onKeyDown={e => e.stopPropagation()}>{amount(props.quantity, props.unit)}</button>
+    <button type="button" className={`amount${props.unit === 'unit' && props.quantity === 1 ? ' one' : ''}`} aria-label={`${t('amount')}: ${amount(props.quantity, props.unit)}`} data-testid={`${props.testPrefix}amount`}
+      onClick={e => { e.stopPropagation(); setOpen(true) }} onKeyDown={e => e.stopPropagation()}>{short(props.quantity, props.unit)}</button>
   )
 }
 
 function QtyStepper(props: { quantity: number; unit: QtyUnit; onMinus: () => void; onPlus: () => void; testPrefix?: string }) {
-  const { t, amount } = useI18n()
+  const { t, short } = useI18n()
   return (
     <div className="stepper" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
       <IconButton icon="remove" label={t('decrease')} onClick={props.onMinus} disabled={props.quantity - stepFor(props.unit) <= 0} testId={`${props.testPrefix}minus`} />
-      <span className="val" data-testid={`${props.testPrefix}qty`}>{amount(props.quantity, props.unit)}</span>
+      <span className="val" data-testid={`${props.testPrefix}qty`}>{short(props.quantity, props.unit)}</span>
       <IconButton icon="add" label={t('increase')} onClick={props.onPlus} testId={`${props.testPrefix}plus`} />
     </div>
   )

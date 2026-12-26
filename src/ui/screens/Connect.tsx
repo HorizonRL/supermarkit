@@ -46,7 +46,7 @@ export function ConnectScreen() {
       {error ? <div className="content pad stack"><p className="error-text" role="alert" data-testid="connect_error">{t(error)}</p></div>
         : !app ? <Loading /> : (
           <>
-            <div className="content pad stack" data-testid="connect_request">
+            <div className="content pad stack narrow" data-testid="connect_request">
               <h2 style={{ margin: '12px 0 0' }}>{t('connect_question', app)}</h2>
               <div className="muted">{t('connect_as', user.email)}</div>
               <div className="stack" style={{ gap: 10 }}>
