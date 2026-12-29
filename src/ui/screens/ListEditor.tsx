@@ -10,7 +10,7 @@ import { useI18n } from '../../i18n'
 import { type GroceryItem, isValidEmail, normalizeEmail, type ShoppingList } from '../../model'
 import { useSlashKey } from '../components/useSlashKey'
 import {
-  Amount, Avatar, CategoryHeader, Dialog, EmptyState, IconButton, ItemThumb, Menu, TopBar, useFolded, useSnackbar,
+  Amount, Avatar, CategoryHeader, Dialog, EmptyState, IconButton, ItemThumb, Menu, SwipeRow, TopBar, useFolded, useSnackbar,
 } from '../components/common'
 import { Icon } from '../components/icons'
 import { Loading, NewListSheet } from './Home'
@@ -293,65 +293,15 @@ export function ListEditorScreen() {
   )
 }
 
-/** How far, as a share of the row's width, the finger must drag before a swipe counts. */
-const SWIPE_FRACTION = 0.4
-
-/**
- * Swipe right-to-left to mark an item "no need"; on a "no need" item, swipe left-to-right to need it
- * again. Directions are physical (the same in English and Hebrew). Only the direction that makes sense
- * for the item's state moves, and it needs a real drag: a short flick snaps back.
- */
+/** Swipe right-to-left to mark an item "no need"; on a "no need" item, swipe left-to-right to need it again. */
 export function SwipeNeedRow({ noNeed, onToggle, children }: { noNeed: boolean; onToggle: () => void; children: ReactNode }) {
   const { t } = useI18n()
-  const wide = useWide()
-  const [dx, setDx] = useState(0)
-  const [dragging, setDragging] = useState(false)
-  const start = useRef<{ x: number; y: number; w: number; id: number; horizontal: boolean | null } | null>(null)
-  const moved = useRef(false)
-  // With a mouse there are buttons for this; dragging would only get in the way.
-  if (wide) return <div>{children}</div>
-  const allowed = (d: number) => (noNeed ? Math.max(0, d) : Math.min(0, d))
-
   return (
-    <div className="swipe" data-testid={noNeed ? 'swipe_need' : 'swipe_no_need'}>
-      {dx !== 0 && (
-        <div className={`swipe-bg${noNeed ? ' need' : ''}`} style={{ justifyContent: noNeed ? 'flex-start' : 'flex-end', direction: 'ltr' }}>
-          <Icon name={noNeed ? 'addCart' : 'removeCart'} />
-          <span>{noNeed ? t('need_again') : t('no_need')}</span>
-        </div>
-      )}
-      <div
-        className={dragging ? 'swipe-inner dragging' : 'swipe-inner'}
-        style={{ transform: `translateX(${dx}px)`, transition: dragging ? 'none' : 'transform .2s ease', position: 'relative', touchAction: 'pan-y' }}
-        onPointerDown={e => {
-          if (e.button !== 0) return
-          start.current = { x: e.clientX, y: e.clientY, w: e.currentTarget.offsetWidth, id: e.pointerId, horizontal: null }
-          moved.current = false
-        }}
-        onPointerMove={e => {
-          const s = start.current
-          if (!s || s.id !== e.pointerId) return
-          const ddx = e.clientX - s.x
-          const ddy = e.clientY - s.y
-          if (s.horizontal === null && (Math.abs(ddx) > 8 || Math.abs(ddy) > 8)) {
-            s.horizontal = Math.abs(ddx) > Math.abs(ddy)
-            if (s.horizontal) { e.currentTarget.setPointerCapture(e.pointerId); setDragging(true) }
-          }
-          if (s.horizontal) { moved.current = true; setDx(allowed(ddx)) }
-        }}
-        onPointerUp={e => {
-          const s = start.current
-          start.current = null
-          setDragging(false)
-          if (s?.horizontal && Math.abs(allowed(e.clientX - s.x)) >= s.w * SWIPE_FRACTION) onToggle()
-          setDx(0)
-        }}
-        onPointerCancel={() => { start.current = null; setDragging(false); setDx(0) }}
-        onClickCapture={e => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false } }}
-      >
-        {children}
-      </div>
-    </div>
+    <SwipeRow testId={noNeed ? 'swipe_need' : 'swipe_no_need'}
+      right={noNeed && { icon: 'addCart', label: t('need_again'), tone: 'need', run: onToggle }}
+      left={!noNeed && { icon: 'removeCart', label: t('no_need'), tone: 'off', run: onToggle }}>
+      {children}
+    </SwipeRow>
   )
 }
 

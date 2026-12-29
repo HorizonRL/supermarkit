@@ -15,7 +15,18 @@ if (canonical && location.origin !== canonical) {
 } else {
   captureSharedText()
   noteLaunch()
+  noteKeyboard()
   render()
+}
+
+/** iPhones lay the keyboard over the page instead of making it smaller: tell the styles how much it covers. */
+function noteKeyboard() {
+  const v = window.visualViewport
+  v?.addEventListener('resize', () => {
+    // Pinch-zooming shrinks it too.
+    const covered = v.scale > 1.01 ? 0 : Math.max(0, innerHeight - v.height)
+    document.documentElement.style.setProperty('--keyboard', `${covered}px`)
+  })
 }
 
 function render() {

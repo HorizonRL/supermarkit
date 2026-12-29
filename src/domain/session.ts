@@ -66,6 +66,15 @@ export function formatStopwatch(ms: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`
 }
 
+/** Before this, a couple of quick taps would read as a wild speed. */
+const PACE_AFTER_MS = 60_000
+
+/** Items picked per minute of shopping, to one decimal; null while it's too early to tell. */
+export function pace(picked: number, elapsedMs: number): number | null {
+  if (picked === 0 || elapsedMs < PACE_AFTER_MS) return null
+  return Math.round((picked / (elapsedMs / 60_000)) * 10) / 10
+}
+
 /**
  * Groups by type, with types ordered by the store's aisle order (unknown types last). Within a type,
  * items the store remembers ([itemOrder], see [learnItemOrder]) come first in the order they are usually
@@ -132,11 +141,11 @@ export function learnItemOrder(prev: ItemOrder, rows: TripItem[]): ItemOrder {
 /** Default grouping for the list editor (natural type order). */
 export const groupForEditing = (items: GroceryItem[]) => groupByStoreOrder(items, DEFAULT_ORDER, i => i)
 
-/** The rows of a trip: needed items only ("no need" items stay on the list but are left out of trips). */
-export function tripItems(parts: { session: ShoppingSession; items: GroceryItem[] }[]): TripItem[] {
+/** The rows of a trip: needed items only ("no need" items stay on the list but are left out of trips), or with [noNeed] only the others. */
+export function tripItems(parts: { session: ShoppingSession; items: GroceryItem[] }[], noNeed = false): TripItem[] {
   return parts.flatMap(({ session, items }) =>
     items
-      .filter(i => !i.noNeed)
+      .filter(i => i.noNeed === noNeed)
       .map(item => ({
         key: `${session.listId}/${item.id}`,
         listId: session.listId,

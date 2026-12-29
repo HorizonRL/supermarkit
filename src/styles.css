@@ -135,6 +135,12 @@ b { font-weight: 600; }
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px;
 }
 
+/* While shopping: the search within the thumb's reach, looking like the field it opens. */
+.trip-bar { flex-direction: row; }
+.trip-bar .find { flex: 1; min-width: 0; height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--panel); color: var(--ink-2); text-align: start; }
+.trip-bar .find svg { width: 24px; height: 24px; fill: currentColor; flex: none; }
+.trip-bar .btn.block { width: auto; padding: 0 24px; }
+
 /* ---------- Shelves: white panels holding rows ---------- */
 .panel { background: var(--panel); border-radius: var(--radius); margin: 0 12px; overflow: hidden; }
 /* Doubled for weight: rows reset their own border. */
@@ -199,7 +205,10 @@ b { font-weight: 600; }
 
 .swipe { position: relative; overflow: hidden; }
 .swipe-bg { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 20px; font-weight: 600; gap: 8px; background: var(--fill); color: var(--ink); }
+.swipe-bg.armed svg { transform: scale(1.25); }
 .swipe-bg.need { background: var(--ok); color: var(--on-ok); }
+.swipe-bg.missing { background: var(--error); color: var(--panel); }
+.swipe-bg.off { background: var(--ink); color: var(--panel); }
 
 /* ---------- Home ---------- */
 .list-card { flex-wrap: wrap; }
@@ -305,14 +314,14 @@ textarea.message-box { min-height: 130px; line-height: 1.5; resize: vertical; }
 .option-list button:disabled { opacity: .45; cursor: default; }
 
 /* ---------- Overlays ---------- */
-.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 40; display: flex; align-items: flex-end; justify-content: center; animation: fade .15s; }
-.scrim.center { align-items: center; padding: 20px; }
+.scrim { position: fixed; inset: 0 0 var(--keyboard, 0); background: var(--scrim); z-index: 40; display: flex; align-items: flex-end; justify-content: center; animation: fade .15s; }
+.scrim.center { align-items: center; padding: 8px 20px; }
 .sheet, .dialog { outline: none; overscroll-behavior: contain; }
-.sheet { background: var(--panel); width: 100%; max-width: 760px; max-height: 92dvh; overflow-y: auto; border-radius: 20px 20px 0 0; padding: 10px 18px calc(18px + env(safe-area-inset-bottom)); animation: up .2s ease-out; }
+.sheet { background: var(--panel); width: 100%; max-width: 760px; max-height: 92%; overflow-y: auto; border-radius: 20px 20px 0 0; padding: 10px 18px calc(18px + env(safe-area-inset-bottom)); animation: up .2s ease-out; }
 .sheet::before { content: ''; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 14px; }
 /* Save stays in reach while the sheet scrolls. */
 .sheet-actions { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); z-index: 1; background: var(--panel); margin: 0 -18px calc(-18px - env(safe-area-inset-bottom)); padding: 10px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-.dialog { background: var(--panel); border-radius: 20px; padding: 20px; width: 100%; max-width: 420px; max-height: 90dvh; overflow-y: auto; animation: pop .15s; }
+.dialog { background: var(--panel); border-radius: 20px; padding: 20px; width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; animation: pop .15s; }
 .dialog h2, .sheet h2 { font-size: 21px; font-weight: 700; margin: 0 0 14px; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
 .menu { position: absolute; inset-inline-end: 8px; top: calc(52px + env(safe-area-inset-top)); z-index: 50; min-width: 230px; background: var(--panel); border-radius: 14px; box-shadow: 0 8px 28px rgb(14 20 28 / .28); padding: 6px; }
@@ -328,6 +337,8 @@ textarea.message-box { min-height: 130px; line-height: 1.5; resize: vertical; }
   display: flex; align-items: center; gap: 8px; width: min(560px, calc(100% - 24px)); box-shadow: 0 6px 20px rgb(14 20 28 / .35);
 }
 .app:has(.quick-add) ~ .snackbar { --above: 132px; }
+/* No bar below while searching; results get the room above the keyboard. */
+.app:has(.search-bar) ~ .snackbar { --above: 8px; }
 .snackbar .msg { flex: 1; font-size: 15px; }
 .snackbar button { border: 0; background: none; color: #ffcf1f; font-weight: 600; padding: 9px 12px; }
 .picture-viewer { flex-direction: column; gap: 12px; background: rgb(0 0 0 / .88); cursor: zoom-out; z-index: 60; }

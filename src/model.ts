@@ -158,6 +158,8 @@ export interface AppSettings {
   theme: ThemeMode
   language: Language
   showStopwatch: boolean
+  /** Items picked per minute, shown during a trip. */
+  showPace: boolean
   /** The store of the last trip; the next one starts there. */
   lastStoreId: string | null
   /** The list last opened on this device; the app opens on it. */
@@ -166,6 +168,8 @@ export interface AppSettings {
   finishMode: 'noNeed' | 'remove' | 'keep'
   /** The one-time tip about swiping items has been dismissed. */
   swipeTipSeen: boolean
+  /** The same for swiping while shopping, where the directions mean something else. */
+  tripSwipeTipSeen: boolean
   /** Publish what was bought on each finished trip, so linked apps (e.g. Diners) can offer to stock it. */
   shareReceipts: boolean
 }

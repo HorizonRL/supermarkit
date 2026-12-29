@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { watchClose } from '../../data/back'
 import { safePicture } from '../../data/images'
-import { formatStopwatch, shoppingElapsedMs, stepFor } from '../../domain/session'
-import { useNow } from '../../data/hooks'
+import { formatStopwatch, pace, shoppingElapsedMs, stepFor } from '../../domain/session'
+import { isSwipe } from '../../domain/swipe'
+import { useNow, useWide } from '../../data/hooks'
 import { useI18n } from '../../i18n'
 import { type Category, categoryEmoji, type QtyUnit, type ShoppingSession } from '../../model'
 import { Icon, type IconName } from './icons'
@@ -73,7 +74,7 @@ export function Menu({ items, testId }: { items: (false | { icon?: IconName; lab
 }
 
 /** Closes what's open with Esc or Android's Back button. */
-function useEscape(onClose: () => void, open = true) {
+export function useEscape(onClose: () => void, open = true) {
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose })
   useEffect(() => {
@@ -219,6 +220,69 @@ export function PictureViewer({ src, name, onClose }: { src: string; name: strin
   )
 }
 
+export interface SwipeAction { icon: IconName; label: string; /** Its color once it counts. */ tone: 'need' | 'off' | 'missing'; run: () => void }
+
+/**
+ * A row with something behind it on one or both sides. [right] runs when it's swiped to the right, [left]
+ * to the left: physical directions, the same in English and Hebrew. The color fills in once letting go counts.
+ */
+export function SwipeRow({ left, right, children, testId }: { left?: SwipeAction | false; right?: SwipeAction | false; children: ReactNode; testId?: string }) {
+  const wide = useWide()
+  const [dx, setDx] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const start = useRef<{ x: number; y: number; w: number; id: number; at: number; horizontal: boolean | null } | null>(null)
+  const moved = useRef(false)
+  // With a mouse there are buttons for this; dragging would only get in the way.
+  if (wide) return <div>{children}</div>
+  const allowed = (d: number) => Math.min(right ? Infinity : 0, Math.max(left ? -Infinity : 0, d))
+  const action = dx > 0 ? right : left
+
+  return (
+    <div className="swipe" data-testid={testId}>
+      {dx !== 0 && action && (
+        <div className={`swipe-bg${isSwipe(dx, start.current?.w ?? Infinity) ? ` armed ${action.tone}` : ''}`} style={{ justifyContent: dx > 0 ? 'flex-start' : 'flex-end', direction: 'ltr' }}>
+          <Icon name={action.icon} />
+          <span>{action.label}</span>
+        </div>
+      )}
+      <div
+        className={dragging ? 'swipe-inner dragging' : 'swipe-inner'}
+        style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dragging ? 'none' : 'transform .2s ease', position: 'relative', touchAction: 'pan-y' }}
+        onPointerDown={e => {
+          if (e.button !== 0 || !e.isPrimary) return
+          start.current = { x: e.clientX, y: e.clientY, w: e.currentTarget.offsetWidth, id: e.pointerId, at: e.timeStamp, horizontal: null }
+          moved.current = false
+        }}
+        onPointerMove={e => {
+          const s = start.current
+          if (!s || s.id !== e.pointerId) return
+          const ddx = e.clientX - s.x
+          const ddy = e.clientY - s.y
+          if (s.horizontal === null && (Math.abs(ddx) > 8 || Math.abs(ddy) > 8)) {
+            s.horizontal = Math.abs(ddx) > Math.abs(ddy)
+            if (s.horizontal) { e.currentTarget.setPointerCapture(e.pointerId); setDragging(true) }
+          }
+          if (s.horizontal) { moved.current = true; setDx(allowed(ddx)) }
+        }}
+        onPointerUp={e => {
+          const s = start.current
+          if (!s || s.id !== e.pointerId) return
+          start.current = null
+          setDragging(false)
+          setDx(0)
+          const d = allowed(e.clientX - s.x)
+          const chosen = d > 0 ? right : left
+          if (chosen && s.horizontal && isSwipe(d, s.w, e.timeStamp - s.at)) chosen.run()
+        }}
+        onPointerCancel={() => { start.current = null; setDragging(false); setDx(0) }}
+        onClickCapture={e => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false } }}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
 /** How long an amount stays open for changes after the last tap. */
 const AMOUNT_OPEN_MS = 4000
 
@@ -267,18 +331,22 @@ export function CategoryHeader({ category, count, folded, onToggle }: { category
 }
 
 /** Which sections are folded, kept per screen ([key]) for the browser session so they stay folded while you shop. */
-export function useFolded(key: string) {
-  const storageKey = `supermarkit.folded.${key}`
-  const [folded, setFolded] = useState<Set<string>>(() => {
+export const useFolded = (key: string) => useKeptSet(`supermarkit.folded.${key}`)
+
+/** A set of names that survives leaving the screen, for the browser session. Returns it with ways to flip one name and to put in or take out several. */
+export function useKeptSet(storageKey: string) {
+  const [set, setSet] = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(sessionStorage.getItem(storageKey) ?? '[]') as string[]) } catch { return new Set() }
   })
-  const toggle = useCallback((k: string) => setFolded(prev => {
+  const change = useCallback((edit: (s: Set<string>) => void) => setSet(prev => {
     const next = new Set(prev)
-    if (next.has(k)) next.delete(k); else next.add(k)
+    edit(next)
     try { sessionStorage.setItem(storageKey, JSON.stringify([...next])) } catch { /* private mode: folding still works */ }
     return next
   }), [storageKey])
-  return [folded, toggle] as const
+  const toggle = useCallback((k: string) => change(s => { if (!s.delete(k)) s.add(k) }), [change])
+  const put = useCallback((keys: string[], on: boolean) => change(s => keys.forEach(k => (on ? s.add(k) : s.delete(k)))), [change])
+  return [set, toggle, put] as const
 }
 
 const AVATAR_COLORS = ['#0a7848', '#1768ac', '#6a35c9', '#c02a62', '#0b7489', '#3f51b5', '#97590a', '#97288f']
@@ -325,4 +393,12 @@ export function StopwatchBadge({ session }: { session: ShoppingSession }) {
       <Icon name="timer" />{formatStopwatch(shoppingElapsedMs(session, now))}
     </span>
   )
+}
+
+/** Items picked per minute of shopping. */
+export function PaceBadge({ session, picked }: { session: ShoppingSession; picked: number }) {
+  const { t } = useI18n()
+  const now = useNow(session.shoppingStartedAt != null, 5000)
+  const perMinute = pace(picked, shoppingElapsedMs(session, now))
+  return perMinute == null ? null : <span className="num" data-testid="pace">{t('pace_n', perMinute)}</span>
 }

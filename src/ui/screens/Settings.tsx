@@ -37,6 +37,7 @@ export function SettingsScreen() {
         <div className="section-title">{t('session_settings')}</div>
         <div className="panel">
         <SwitchRow title={t('show_stopwatch')} subtitle={t('show_stopwatch_explain')} checked={s.showStopwatch} onChange={v => updateSettings({ showStopwatch: v })} testId="setting_stopwatch" />
+        <SwitchRow title={t('show_pace')} subtitle={t('show_pace_explain')} checked={s.showPace} onChange={v => updateSettings({ showPace: v })} testId="setting_pace" />
         <SwitchRow title={t('share_receipts')} subtitle={t('share_receipts_explain')} checked={s.shareReceipts} onChange={v => updateSettings({ shareReceipts: v })} testId="setting_share_receipts" />
         </div>
 

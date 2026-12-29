@@ -3,8 +3,9 @@ import { CATALOG, findInCatalog, searchCatalog } from '../../src/domain/catalog'
 import { guessCategory, type ParsedEntry, QuickAdd } from '../../src/domain/quickAdd'
 import {
   canMarkItems, canTransition, filterTrip, finishPlan, receiptItems, formatQuantity, formatStopwatch, groupByStoreOrder,
-  groupForEditing, ITEM_ORDER_MAX, learnItemOrder, onTap, onToggleNotFound, parsePrice, progress, shoppingElapsedMs, stopwatchAfter, tripItems,
+  groupForEditing, ITEM_ORDER_MAX, learnItemOrder, onTap, onToggleNotFound, pace, parsePrice, progress, shoppingElapsedMs, stopwatchAfter, tripItems,
 } from '../../src/domain/session'
+import { isSwipe } from '../../src/domain/swipe'
 import { findDuplicate, mergeItems, resolveItem, suggestionsFor } from '../../src/domain/suggestions'
 import type { FrequentItem, QtyUnit } from '../../src/model'
 import { item, session } from './fixtures'
@@ -34,6 +35,26 @@ describe('stopwatch', () => {
     expect(formatStopwatch(725_000)).toBe('12:05')
     expect(formatStopwatch(3_723_000)).toBe('1:02:03')
     expect(formatStopwatch(-5)).toBe('0:00')
+  })
+})
+
+describe('shopping speed', () => {
+  it('is picked items per minute, once a minute has passed', () => {
+    expect(pace(3, 59_000)).toBeNull()
+    expect(pace(0, 300_000)).toBeNull()
+    expect(pace(3, 60_000)).toBe(3)
+    expect(pace(10, 420_000)).toBe(1.4)
+  })
+})
+
+describe('swiping', () => {
+  it('counts a long drag or a hard flick, either way', () => {
+    expect(isSwipe(140, 366)).toBe(true)
+    expect(isSwipe(-140, 366, 2000)).toBe(true)
+    expect(isSwipe(80, 366)).toBe(false)
+    expect(isSwipe(-80, 366, 100)).toBe(true)
+    expect(isSwipe(80, 366, 400)).toBe(false)
+    expect(isSwipe(30, 366, 10)).toBe(false)
   })
 })
 
@@ -151,6 +172,7 @@ describe('trips', () => {
   const rows = tripItems([{ session: s, items }])
 
   it('leaves "no need" items out of the trip', () => {
+    expect(tripItems([{ session: s, items }], true).map(r => r.item.name)).toEqual(['Cola'])
     expect(rows.map(r => r.item.name)).not.toContain('Cola')
     expect(rows).toHaveLength(5)
     expect(rows.find(r => r.item.id === 'c')).toMatchObject({ key: 'L1/c', state: 'PICKED', pickedQty: 4 })
