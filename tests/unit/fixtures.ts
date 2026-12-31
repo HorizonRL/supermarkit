@@ -5,7 +5,7 @@ export const item = (p: Partial<GroceryItem> & { name: string }): GroceryItem =>
 export function session(p: Partial<ShoppingSession> = {}): ShoppingSession {
   return {
     id: 's', listId: 'L1', state: 'SHOPPING', storeId: null, storeName: null, categoryOrder: [], itemStates: {}, pickedQty: {}, pickedAt: {}, itemOrder: {},
-    startedBy: 'u1', startedByName: 'Alice', startedAt: 0, finishedAt: null, price: null, pickedCount: 0, notFoundCount: 0,
+    startedBy: 'u1', startedByName: 'Alice', movedByName: null, startedAt: 0, finishedAt: null, price: null, pickedCount: 0, notFoundCount: 0,
     totalCount: 0, shoppingStartedAt: null, shoppingElapsedMs: 0, group: [], ...p,
   }
 }

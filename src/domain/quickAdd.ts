@@ -5,11 +5,13 @@ export interface ParsedEntry {
   name: string
   quantity: number | null
   unit: QtyUnit | null
+  /** An amount was given, but nobody means it: 0, or 99999 apples. */
+  badAmount?: true
 }
 
 const UNIT_WORDS: [string, QtyUnit][] = (
   [
-    ['kilograms', 'kg'], ['kilogram', 'kg'], ['kilo', 'kg'], ['kgs', 'kg'], ['kg', 'kg'],
+    ['kilograms', 'kg'], ['kilogram', 'kg'], ['kilos', 'kg'], ['kilo', 'kg'], ['kgs', 'kg'], ['kg', 'kg'],
     ['ק"ג', 'kg'], ['ק״ג', 'kg'], ['קג', 'kg'], ['קילו', 'kg'],
     ['grams', 'g'], ['gram', 'g'], ['gr', 'g'], ['g', 'g'], ['גרם', 'g'],
     ['milliliters', 'ml'], ['ml', 'ml'], ['מ"ל', 'ml'], ['מ״ל', 'ml'],
@@ -22,6 +24,39 @@ const UNIT_WORDS: [string, QtyUnit][] = (
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const UNIT_ALT = UNIT_WORDS.map(u => escape(u[0])).join('|')
 const NUM = '(\\d+(?:[.,]\\d+)?)'
+
+const NUMBERS: Record<string, string> = Object.fromEntries(
+  ([
+    [1, 'one אחד אחת'], [2, 'two שני שתי שניים שתיים'], [3, 'three שלוש שלושה'], [4, 'four ארבע ארבעה'],
+    [5, 'five חמש חמישה'], [6, 'six שש שישה'], [7, 'seven שבע שבעה'], [8, 'eight שמונה'], [9, 'nine תשע תשעה'],
+    [10, 'ten עשר עשרה'], [12, 'dozen תריסר'],
+  ] as [number, string][]).flatMap(([n, ws]) => ws.split(' ').map(w => [w, String(n)])),
+)
+/** Units people write without a number: "קילו עגבניות", "a pack of pasta". */
+const UNIT = 'קילו|ק["״]ג|ליטר|חבילה|חבילת|kilos?|kg|liters?|litres?|packs?'
+const FRACTIONS: Record<string, string> = { '½': '1/2', '¼': '1/4', '¾': '3/4' }
+/** What something comes in says nothing about how much: "bottles of wine" is wine. */
+const CONTAINER = /^(?:(?:bottle|bag|box|can|jar|carton|bunch|loaf|tin|tube)(?:s|es)? of|loaves of|of|של|בקבוקי)\s+/i
+
+/** Rewrites amounts in words and fractions as plain numbers: "חצי קילו גבינה" -> "0.5 קילו גבינה", "1/2 kg" -> "0.5 kg". */
+function spellOut(text: string): string {
+  let s = text
+    .replace(/[½¼¾]/g, f => ` ${FRACTIONS[f]}`).trim()
+    .replace(/^(?:(\d+) )?([1-9])\/([2-9])(?=\D)/, (_, whole: string | undefined, a: string, b: string) => String(Math.round((Number(whole ?? 0) + Number(a) / Number(b)) * 1000) / 1000))
+    .replace(/^half (?:a )?dozen (?:of )?/i, '6 ')
+    .replace(/^(?:a )?couple (?:of )?/i, '2 ')
+    .replace(/^(?:an?|some|a few|few) (?=\S)/i, '')
+  const first = s.split(' ')[0].toLowerCase()
+  if (NUMBERS[first] && s.includes(' ') && !/^seven up$/i.test(s)) s = NUMBERS[first] + s.slice(first.length)
+  s = s
+    .replace(new RegExp(`^(${UNIT})\\s+וחצי\\s+`, 'i'), '1.5 $1 ')
+    .replace(new RegExp(`^(?:חצי|half(?: an?)?)\\s+(${UNIT})\\s+`, 'i'), '0.5 $1 ')
+    .replace(new RegExp(`^(?:רבע|quarter(?: an?)?)\\s+(${UNIT})\\s+`, 'i'), '0.25 $1 ')
+    .replace(new RegExp(`^(${UNIT})\\s+(?=\\S)`, 'i'), '1 $1 ')
+    .replace(new RegExp(`^(\\D+)\\s+(?:חצי|half(?: an?)?)\\s+(${UNIT})$`, 'i'), '$1 0.5 $2')
+    .replace(new RegExp(`^(\\D+)\\s+(${UNIT})$`, 'i'), '$1 1 $2')
+  return s.replace(/^([\d.,]+) חבילת /, '$1 חבילה ')
+}
 
 // "2 milk", "2x milk", "1.5 kg tomatoes", "500g cheese"
 const LEADING = new RegExp(`^${NUM}\\s*(?:[x×*])?\\s*(?:(${UNIT_ALT})\\.?)?\\s+(.+)$`, 'i')
@@ -42,14 +77,24 @@ export const QuickAdd = {
   },
 
   parseOne(text: string): ParsedEntry {
-    const t = text.trim().replace(/\s+/g, ' ')
+    // The bullet goes first: "-5 milk" is five milks.
+    const t = spellOut(text.trim().replace(/\s+/g, ' ').replace(/^[-–•*]+\s*/, ''))
     let m = LEADING.exec(t)
-    if (m) return { name: cleanName(m[3]), quantity: num(m[1]), unit: unitOf(m[2]) }
+    if (m) return entry(m[3], m[1], m[2])
     m = TRAILING.exec(t)
-    if (m) return { name: cleanName(m[1]), quantity: num(m[2]), unit: unitOf(m[3]) }
+    if (m) return entry(m[1], m[2], m[3])
     return { name: cleanName(t), quantity: null, unit: null }
   },
 }
+
+function entry(name: string, amount: string, unitWord: string | undefined): ParsedEntry {
+  const quantity = num(amount)
+  const unit = unitOf(unitWord)
+  return { name: cleanName(name), quantity, unit, ...(quantity == null || quantity > maxAmount(unit) ? { badAmount: true as const } : {}) }
+}
+
+/** More than this of anything is a slip of the finger. */
+export const maxAmount = (unit: QtyUnit | null) => (unit === 'g' || unit === 'ml' ? 99_999 : 999)
 
 function num(s: string): number | null {
   const n = Number(s.replace(',', '.'))
@@ -63,7 +108,7 @@ function unitOf(s: string | undefined): QtyUnit | null {
 }
 
 function cleanName(s: string): string {
-  const n = s.trim().replace(/^[-–•*]+|[-–•*]+$/g, '').trim()
+  const n = s.trim().replace(/^[-–•*]+|[-–•*]+$/g, '').trim().replace(CONTAINER, '')
   return n.charAt(0).toUpperCase() + n.slice(1)
 }
 

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { connectorUrl } from '../../data/connector'
 import { signOut } from '../../data/auth'
 import { isEmulatorMode } from '../../data/firebase'
@@ -16,6 +17,9 @@ export function SettingsScreen() {
   const wide = useWide()
   const lists = useLists() ?? []
   const voiceListId = useVoiceListId()
+  // Turning it off here must not make the setting vanish at once.
+  const [voiceTouched, setVoiceTouched] = useState(false)
+  const voice = import.meta.env.VITE_KEEP_BRIDGE === 'true' || !!voiceListId || voiceTouched
   const themes: [ThemeMode, string][] = [['light', t('theme_light')], ['dark', t('theme_dark')], ['system', t('theme_system')]]
   const langs: [Language, string][] = [['en', 'English'], ['he', 'עברית']]
   return (
@@ -38,19 +42,21 @@ export function SettingsScreen() {
         <div className="panel">
         <SwitchRow title={t('show_stopwatch')} subtitle={t('show_stopwatch_explain')} checked={s.showStopwatch} onChange={v => updateSettings({ showStopwatch: v })} testId="setting_stopwatch" />
         <SwitchRow title={t('show_pace')} subtitle={t('show_pace_explain')} checked={s.showPace} onChange={v => updateSettings({ showPace: v })} testId="setting_pace" />
-        <SwitchRow title={t('share_receipts')} subtitle={t('share_receipts_explain')} checked={s.shareReceipts} onChange={v => updateSettings({ shareReceipts: v })} testId="setting_share_receipts" />
+        <SwitchRow title={t('share_receipts')} subtitle={t('share_receipts_explain')} checked={s.shareReceipts} onChange={v => updateSettings({ shareReceipts: v, dinersOffer: 'answered' })} testId="setting_share_receipts" />
         </div>
 
         {connectorUrl && <Assistants />}
 
+        {voice && <>
         <div className="section-title">{t('google_home')}</div>
         <div className="panel"><div className="setting">
           <div className="muted small">{t('voice_list_explain')}</div>
-          <select className="input" value={voiceListId ?? ''} onChange={e => void repo.setVoiceListId(e.target.value || null)} aria-label={t('voice_list')} data-testid="voice_list">
+          <select className="input" value={voiceListId ?? ''} onChange={e => { setVoiceTouched(true); void repo.setVoiceListId(e.target.value || null) }} aria-label={t('voice_list')} data-testid="voice_list">
             <option value="">{t('voice_list_off')}</option>
             {lists.map(l => <option key={l.id} value={l.id}>{l.emoji} {l.name}</option>)}
           </select>
         </div></div>
+        </>}
 
         <div className="section-title">{t('account')}</div>
         <div className="panel row-flex" style={{ gap: 12, padding: '12px 14px' }}>

@@ -1,21 +1,24 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { useApp, useLists, useWide } from '../../data/hooks'
+import { useApp, useListNames, useLists, useWide } from '../../data/hooks'
 import { homeList, launch, TRIP_FRESH_MS } from '../../data/launch'
 import { useSettings } from '../../data/settings'
 import { useI18n } from '../../i18n'
 import type { ShoppingList } from '../../model'
-import { Avatar, EmptyState, IconButton, Sheet, TopBar } from '../components/common'
+import { Avatar, EmptyState, IconButton, NeededCount, Sheet, TopBar, useDraft } from '../components/common'
 import { Icon } from '../components/icons'
 import { StartTripDialog, tripPath, useStartTrip } from './StartTrip'
 
 export const LIST_EMOJIS = ['🛒', '🥦', '🍎', '🎉', '🍖', '🏠', '🍼', '🐾', '💊', '🧺', '🍷', '☕']
+
+const NO_LISTS: ShoppingList[] = []
 
 export function HomeScreen() {
   const { t } = useI18n()
   const { repo } = useApp()
   const nav = useNavigate()
   const lists = useLists()
+  const names = useListNames(lists ?? NO_LISTS)
   const [creating, setCreating] = useState(false)
   const [several, setSeveral] = useState(false)
   const { start, starting } = useStartTrip()
@@ -70,7 +73,7 @@ export function HomeScreen() {
         {lists && lists.length > 0 && (
           <div className="cards">
             {ordered.map((l, i) => (
-              <ListCard key={l.id} list={l} main={i === 0} starting={starting === l.id} onOpen={() => nav(`/list/${l.id}`)}
+              <ListCard key={l.id} list={l} name={names[l.id]} main={i === 0} starting={starting === l.id} onOpen={() => nav(`/list/${l.id}`)}
                 onShop={() => (l.activeSessionId ? nav(tripPath(l.id, l.activeSessionId)) : void start(l.id))} />
             ))}
             <div className="list-actions">
@@ -97,16 +100,17 @@ export function HomeScreen() {
   )
 }
 
-function ListCard({ list, main, starting, onOpen, onShop }: { list: ShoppingList; main: boolean; starting: boolean; onOpen: () => void; onShop: () => void }) {
-  const { plural, t } = useI18n()
+function ListCard({ list, name, main, starting, onOpen, onShop }: { list: ShoppingList; name: string; main: boolean; starting: boolean; onOpen: () => void; onShop: () => void }) {
+  const { t } = useI18n()
   const shopping = list.activeSessionId != null
+  const action = main ? t(shopping ? 'continue_shopping' : 'go_shopping') : t(shopping ? 'resume' : 'shop')
   return (
     <div className={`card list-card${main ? ' main' : ''}`} data-testid={`list_card_${list.name}`}>
       <div className="list-open" role="button" tabIndex={0} onClick={onOpen} onKeyDown={e => e.key === 'Enter' && onOpen()}>
         <div className="list-emoji">{list.emoji}</div>
         <div className="grow">
-          <div className="title">{list.name}</div>
-          <div className="muted small">{plural('items_count', list.itemCount)}</div>
+          <div className="title">{name}</div>
+          <div className="muted small"><NeededCount listId={list.id} /></div>
         </div>
         {list.memberEmails.length > 1 && (
           <div className="avatars">
@@ -116,10 +120,10 @@ function ListCard({ list, main, starting, onOpen, onShop }: { list: ShoppingList
         )}
       </div>
       <button className={`btn${main ? ' block' : shopping ? '' : ' tonal'}`} onClick={onShop} disabled={starting}
-        aria-label={main ? undefined : `${t(shopping ? 'continue_shopping' : 'go_shopping')}: ${list.name}`}
+        aria-label={main ? undefined : `${action}: ${name}`}
         data-testid={shopping ? `shopping_now_${list.name}` : `shop_${list.name}`}>
         {main && <Icon name="cart" />}
-        {starting ? t('starting') : main ? t(shopping ? 'continue_shopping' : 'go_shopping') : t(shopping ? 'resume' : 'shop')}
+        {starting ? t('starting') : action}
       </button>
     </div>
   )
@@ -137,13 +141,15 @@ export function NewListSheet({ onClose, onCreate, initialName = '', initialEmoji
   title?: string
 }) {
   const { t, list } = useI18n()
-  const [name, setName] = useState(initialName)
+  const draft = useDraft('list')
+  const renaming = useState(initialName)
+  const [name, setName] = initialName ? renaming : draft
   const [emoji, setEmoji] = useState(initialEmoji)
   const [busy, setBusy] = useState(false)
   const submit = async () => {
     if (busy) return
     setBusy(true)
-    try { await onCreate(name.trim() || t('default_list_name'), emoji) } finally { setBusy(false) }
+    try { await onCreate(name.trim() || t('default_list_name'), emoji); if (!initialName) draft[1]('') } finally { setBusy(false) }
   }
   return (
     <Sheet onClose={onClose} label={title ?? t('new_list')}>

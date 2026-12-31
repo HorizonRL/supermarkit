@@ -13,7 +13,7 @@ import { Loading } from './Home'
 /** What a list costs at each of the large chains, from the chains' own published prices. */
 export function PricesScreen() {
   const { listId = '' } = useParams()
-  const { t, price, date } = useI18n()
+  const { t, plural, price, date } = useI18n()
   const list = useList(listId)
   const items = useItems(listId)
   const { index, error } = usePriceIndex()
@@ -24,6 +24,7 @@ export function PricesScreen() {
   const quotes = useMemo(() => (index ? needed.map(i => quoteItem(index, i)) : []), [index, needed])
   const totals = useMemo(() => (index ? compareList(index, quotes) : []), [index, quotes])
   const cheapest = totals[0]?.total ?? 0
+  const unsure = quotes.filter(q => q.unsure).length
 
   return (
     <div className="screen">
@@ -35,8 +36,9 @@ export function PricesScreen() {
           : (
             <div className="split">
               <div>
+              {unsure > 0 && <div className="hint" role="status" data-testid="unsure_note">{plural('unsure_n', unsure)}</div>}
               <div className="cards" style={{ paddingBottom: 8 }}>
-                {totals.map((c, rank) => (
+                {cheapest > 0 && totals.map((c, rank) => (
                   <div key={c.chain.id} className={`card chain-card${rank === 0 ? ' best' : ''}`} data-testid={`chain_${c.chain.id}`}>
                     <div className="rank">{rank + 1}</div>
                     <div className="grow">
@@ -80,7 +82,8 @@ function QuoteRow({ q, index, open, onToggle, onPick }: { q: ItemQuote; index: P
         <div className="grow">
           <div className="name">{q.item.name} <span className="muted small">{short(q.item.quantity, q.item.unit)}</span></div>
           <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {q.product ? (loose ? t('loose_by_weight') : q.product.name) : t('no_product_found')}
+            {q.unsure && <b className="check-product">{t('check_product')}: </b>}
+            {q.product ? (loose && !q.unsure ? t('loose_by_weight') : q.product.name) : t('no_product_found')}
           </div>
         </div>
         <div style={{ textAlign: 'end' }}>
@@ -121,7 +124,7 @@ function ProductPicker({ index, item, listId, onClose }: { index: PriceIndex; it
   const { t, price } = useI18n()
   const { repo } = useApp()
   const [query, setQuery] = useState(queryFor(item))
-  const results = useMemo(() => searchProducts(index, query, 40, isLoose(item)), [index, query, item])
+  const results = useMemo(() => searchProducts(index, query, 40, isLoose(item), true), [index, query, item])
   const choose = (p: Product | null) => {
     void repo.updateItem(listId, { ...item, barcode: p?.code ?? null })
     onClose()

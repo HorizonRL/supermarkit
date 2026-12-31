@@ -25,6 +25,13 @@ describe('shopping requests as people text them', () => {
     ['Shopping list:\n1. milk\n2. eggs\n- [ ] bread', ['Milk', 'Eggs', 'Bread']],
     ['To buy: milk. bread. eggs', ['Milk', 'Bread', 'Eggs']],
     ['חלב: 2', ['חלב 2']],
+    ['Hi love, can you pick up milk, two kilos of tomatoes and bread?', ['Milk', 'Tomatoes 2 kg', 'Bread']],
+    ['Love, milk please', ['Milk']],
+    ['Eggs on the way home', ['Eggs']],
+    ['Couple of lemons, bottles of wine', ['Lemons 2', 'Wine']],
+    ['Tomatoes tomorrow\nOnly bread', ['Tomatoes', 'Bread']],
+    ["Don't forget milk", ['Milk']],
+    ['בדרך 2 קוטג׳ ושוקו לילדים', ['קוטג׳ 2', 'שוקו לילדים']],
   ]
   it.each(cases)('%s', (text, expected) => {
     expect(show(text).map(s => s.replace(/ unit$/, ''))).toEqual(expected.map(s => s.replace(/ unit$/, '')))
@@ -45,6 +52,9 @@ describe('shopping requests as people text them', () => {
   it('leaves conversation out by default, but still offers it', () => {
     const r = parseMessage('מתי אתה חוזר הביתה?\nחלב')
     expect(r.map(e => e.likely)).toEqual([false, true])
+  })
+  it.each(['Dont buy milk', 'don’t buy milk', 'no need for milk', 'אל תקנה חלב', 'לא צריך חלב'])('offers "%s" unticked', text => {
+    expect(parseMessage(text).map(e => e.likely)).toEqual([false])
   })
   it('uses what was bought before to tell products apart', () => {
     expect(show('kombucha and milk')).toEqual(['Kombucha and milk'])

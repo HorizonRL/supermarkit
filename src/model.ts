@@ -66,6 +66,8 @@ export interface ShoppingList {
   memberNames: Record<string, string>
   itemCount: number
   activeSessionId: string | null
+  /** The last trip that was cancelled, and by whom, to tell whoever was following it. */
+  cancelledTrip?: { sessionId: string; by: string }
   createdAt: number
   updatedAt: number
 }
@@ -95,6 +97,8 @@ export interface ShoppingSession {
   itemOrder: Record<string, number>
   startedBy: string
   startedByName: string
+  /** Who last moved the trip on or back, when that wasn't the shopper. */
+  movedByName: string | null
   startedAt: number
   finishedAt: number | null
   price: number | null
@@ -172,6 +176,8 @@ export interface AppSettings {
   tripSwipeTipSeen: boolean
   /** Publish what was bought on each finished trip, so linked apps (e.g. Diners) can offer to stock it. */
   shareReceipts: boolean
+  /** The one-time question about sharing with Diners, asked after the first finished trip. */
+  dinersOffer: 'none' | 'due' | 'answered'
 }
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase()

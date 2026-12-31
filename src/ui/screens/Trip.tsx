@@ -47,9 +47,10 @@ export function TripScreen() {
   const frequent = useFrequent() ?? []
   // Back from adding a store: go on choosing.
   const { state: came, pathname } = useLocation()
-  const pickStore = !!(came as { pickStore?: boolean } | null)?.pickStore
-  const [dialog, setDialog] = useState<'finish' | 'store' | 'cancel' | null>(pickStore ? 'store' : null)
-  useEffect(() => { if (pickStore) nav(pathname, { replace: true }) }, [pickStore, nav, pathname])
+  const from = came as { pickStore?: boolean; fromList?: boolean } | null
+  const pickStore = !!from?.pickStore
+  const [dialog, setDialog] = useState<'finish' | 'store' | 'prepare' | 'cancel' | null>(pickStore ? 'store' : null)
+  useEffect(() => { if (pickStore) nav(pathname, { replace: true, state: { fromList: from?.fromList } }) }, [pickStore, nav, pathname, from?.fromList])
   const [actionsFor, setActionsFor] = useState<TripItem | null>(null)
   const [tookFor, setTookFor] = useState<TripItem | null>(null)
   const leaving = useRef(false)
@@ -101,8 +102,24 @@ export function TripScreen() {
   const seen = useRef(false)
   useEffect(() => {
     if (entrySession) seen.current = true
-    else if (entrySession === null && seen.current && !leaving.current) nav(-1)
-  }, [entrySession, nav])
+    else if (entrySession === null && seen.current && !leaving.current) {
+      leaving.current = true
+      void repo.whoCancelled(entry).catch(() => null).then(by => { if (by) snack(t('trip_cancelled_by', by)) })
+      nav(-1)
+    }
+  }, [entrySession, nav, repo, entry, snack, t])
+
+  // Someone else moved my trip: say who, so it doesn't look like the app did it.
+  const mine = lead?.startedBy === user.uid
+  const movedBy = lead?.movedByName
+  const stateBefore = useRef(state)
+  useEffect(() => {
+    const before = stateBefore.current
+    stateBefore.current = state
+    if (!before || before === state || !mine || !movedBy) return
+    if (state === 'PREPARE') snack(t('trip_paused_by', movedBy))
+    if (state === 'FINISHED') snack(t('trip_finished_by', movedBy))
+  }, [state, mine, movedBy, snack, t])
 
   if (!lead || !state) {
     return <div className="screen"><TopBar back title="" />{entrySession === null && <EmptyState icon="cart" title={t('no_matches')} />}</div>
@@ -170,7 +187,9 @@ export function TripScreen() {
   /** Something remembered in the store goes on the list too, so everyone following sees it. */
   const addHere = async (partListId: string) => {
     const part = loaded.find(x => x.part.listId === partListId)!
-    const item = resolveItem(QuickAdd.parseOne(query.trim()), frequent)
+    const asked = QuickAdd.parseOne(query.trim())
+    if (asked.badAmount) { snack(t('check_amount', asked.name)); return }
+    const item = resolveItem(asked, frequent)
     closeSearch()
     await repo.addOrMerge(partListId, part.items!, [item])
     snack(t('added_to_trip', item.name))
@@ -334,7 +353,7 @@ export function TripScreen() {
           {state !== 'FINISHED' && (
             <Menu testId="session_menu" items={[
               { icon: 'store', label: t('change_store'), onClick: () => setDialog('store'), testId: 'change_store' },
-              state === 'SHOPPING' && { label: t('back_to_prepare'), onClick: () => moveTo('PREPARE') },
+              state === 'SHOPPING' && { label: t('back_to_prepare'), onClick: () => (mine ? moveTo('PREPARE') : setDialog('prepare')), testId: 'back_to_prepare' },
               { icon: 'close', label: t('cancel_session'), onClick: () => setDialog('cancel'), testId: 'cancel_session', danger: true },
             ]} />
           )}
@@ -389,7 +408,7 @@ export function TripScreen() {
         }} />
       )}
       {dialog === 'finish' && (
-        <FinishDialog multi={multi} progress={p} onClose={() => setDialog(null)} onConfirm={async (price, mode) => {
+        <FinishDialog multi={multi} progress={p} onClose={() => setDialog(null)} onCancelTrip={() => setDialog('cancel')} onConfirm={async (price, mode) => {
           setDialog(null)
           leaving.current = true
           updateSettings({ finishMode: mode })
@@ -400,13 +419,23 @@ export function TripScreen() {
             const learned = learnItemOrder(store.itemOrder, rows)
             if (learned !== store.itemOrder) void repo.saveItemOrder(store.id, learned).catch(() => {})
           }
+          if (settings.dinersOffer === 'none' && !settings.shareReceipts) updateSettings({ dinersOffer: 'due' })
           snack(t('trip_saved'))
-          nav(`/list/${loaded[0].part.listId}`, { replace: true })
+          if (from?.fromList) nav(-1)
+          else nav(`/list/${loaded[0].part.listId}`, { replace: true })
         }} />
       )}
       {dialog === 'store' && (
         <StorePicker stores={stores} currentId={lead.storeId} onClose={() => setDialog(null)}
-          onNew={() => { nav(pathname, { replace: true, state: { pickStore: true } }); nav('/stores/new') }} onPick={s => { void repo.changeTripStore(sessions, s); updateSettings({ lastStoreId: s?.id ?? null }); setDialog(null) }} />
+          onNew={() => { nav(pathname, { replace: true, state: { pickStore: true, fromList: from?.fromList } }); nav('/stores/new') }} onPick={s => { void repo.changeTripStore(sessions, s); updateSettings({ lastStoreId: s?.id ?? null }); setDialog(null) }} />
+      )}
+      {dialog === 'prepare' && (
+        <Dialog title={t('back_to_prepare')} onClose={() => setDialog(null)} testId="prepare_dialog" actions={<>
+          <button className="btn text" onClick={() => setDialog(null)}>{t('cancel')}</button>
+          <button className="btn" data-testid="confirm_prepare" onClick={() => { setDialog(null); moveTo('PREPARE') }}>{t('back_to_prepare')}</button>
+        </>}>
+          <p className="muted">{t('prepare_other_confirm', lead.startedByName)}</p>
+        </Dialog>
       )}
       {dialog === 'cancel' && (
         <Dialog title={t('cancel_session')} onClose={() => setDialog(null)} actions={<>
@@ -418,7 +447,7 @@ export function TripScreen() {
             nav(-1)
           }}>{t('cancel_session')}</button>
         </>}>
-          <p className="muted">{t('cancel_session_confirm')}</p>
+          <p className="muted">{mine ? t('cancel_session_confirm') : t('cancel_other_confirm', lead.startedByName)}</p>
         </Dialog>
       )}
     </div>
@@ -477,8 +506,8 @@ function TookLessDialog({ row, unitLabel, onClose, onSave }: { row: TripItem; un
   )
 }
 
-function FinishDialog({ multi, progress: p, onClose, onConfirm }: {
-  multi: boolean; progress: Progress; onClose: () => void; onConfirm: (price: number | null, mode: FinishMode) => void
+function FinishDialog({ multi, progress: p, onClose, onCancelTrip, onConfirm }: {
+  multi: boolean; progress: Progress; onClose: () => void; onCancelTrip: () => void; onConfirm: (price: number | null, mode: FinishMode) => void
 }) {
   const { t } = useI18n()
   const { finishMode } = useSettings()
@@ -494,7 +523,7 @@ function FinishDialog({ multi, progress: p, onClose, onConfirm }: {
   return (
     <Dialog title={t('finish_shopping')} onClose={onClose} testId="finish_dialog" actions={<>
       <button className="btn text" onClick={onClose}>{t('cancel')}</button>
-      <button className="btn" onClick={() => onConfirm(paid, mode)} data-testid="confirm_finish">{t(paid == null ? 'finish_no_price' : 'finish_and_log')}</button>
+      <button className="btn" disabled={paid === undefined} onClick={() => paid !== undefined && onConfirm(paid, mode)} data-testid="confirm_finish">{t(paid == null ? 'finish_no_price' : 'finish_and_log')}</button>
     </>}>
       <div className="stack">
         <div className="summary-row" data-testid="finish_summary">
@@ -502,7 +531,9 @@ function FinishDialog({ multi, progress: p, onClose, onConfirm }: {
           {p.notFound > 0 && <span>{t('sum_not_found', p.notFound)}</span>}
           {p.remaining > 0 && <span>{t('sum_left', p.remaining)}</span>}
         </div>
-        {p.remaining + p.notFound > 0 && <div className="muted small">{t('finish_left_note')}</div>}
+        {p.picked + p.notFound === 0
+          ? <div className="muted small">{t('nothing_picked')} <button type="button" className="link" onClick={onCancelTrip} data-testid="cancel_instead">{t('cancel_session')}</button></div>
+          : p.remaining + p.notFound > 0 && <div className="muted small">{t('finish_left_note')}</div>}
         <PriceField label={multi ? t('total_price_multi') : t('total_price')} value={price} onChange={setPrice} autoFocus />
         <div className="field">
           <span className="label" id="fm_title">{t('fm_title')}</span>

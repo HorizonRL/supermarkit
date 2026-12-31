@@ -23,7 +23,7 @@ This small Python program connects the two. It checks your Keep shopping list ev
    ```bash
    firebase deploy --only firestore:rules --project supermarkit-b698b
    ```
-2. **Pick the list in the app:** Settings → Google Home → Voice list.
+2. **Pick the list in the app:** build it with `VITE_KEEP_BRIDGE=true` (see `.env.example`), then Settings → Google Home → Voice list.
 3. **Create a service-account key:** Firebase console → Project settings → Service accounts → *Generate new private key*. Save it as `keep-bridge/service-account.json`. It's gitignored, so it won't be committed. Don't share it.
 4. **Install:**
    ```bash

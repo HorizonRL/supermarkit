@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useApp, useLists, useStores } from '../../data/hooks'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { useApp, useListNames, useLists, useStores } from '../../data/hooks'
 import { TripConflictError } from '../../data/repo'
 import { updateSettings, useSettings } from '../../data/settings'
 import { useI18n } from '../../i18n'
 import type { Store } from '../../model'
-import { Dialog, useSnackbar } from '../components/common'
+import { Dialog, NeededCount, useSnackbar } from '../components/common'
 import { Icon } from '../components/icons'
 
 export const tripPath = (listId: string, sessionId: string) => `/trip/${listId}/${sessionId}`
+
+/** Remembers that a trip was opened from its list's page, so finishing goes back to that page instead of adding it again. */
+export const fromList = (pathname: string, listId: string) => ({ state: { fromList: pathname === `/list/${listId}` } })
 
 /** The store a new trip starts in: the last one used, or the only one there is. */
 const usualStore = (stores: Store[], lastStoreId: string | null) =>
@@ -23,6 +26,7 @@ export function useStartTrip() {
   const { repo } = useApp()
   const { lastStoreId } = useSettings()
   const nav = useNavigate()
+  const { pathname } = useLocation()
   const snack = useSnackbar()
   const [starting, setStarting] = useState<string | null>(null)
   const stores = useStores()
@@ -31,7 +35,7 @@ export function useStartTrip() {
     setStarting(listId)
     try {
       const part = await repo.startTrip([listId], usualStore(stores ?? await repo.getStores(), lastStoreId), 'SHOPPING')
-      nav(tripPath(part.listId, part.sessionId))
+      nav(tripPath(part.listId, part.sessionId), fromList(pathname, part.listId))
     } catch {
       snack(t('start_failed'))
     } finally {
@@ -46,10 +50,12 @@ export function useStartTrip() {
  * merged into one aisle order. Lists already being shopped can't be added.
  */
 export function StartTripDialog({ initialListIds, onClose }: { initialListIds: string[]; onClose: () => void }) {
-  const { t, plural } = useI18n()
+  const { t } = useI18n()
   const { repo } = useApp()
   const nav = useNavigate()
+  const { pathname } = useLocation()
   const lists = useLists() ?? []
+  const names = useListNames(lists)
   const loadedStores = useStores()
   const stores = loadedStores ?? []
   const { lastStoreId } = useSettings()
@@ -79,7 +85,7 @@ export function StartTripDialog({ initialListIds, onClose }: { initialListIds: s
       const part = await repo.startTrip(ids, store, 'SHOPPING')
       updateSettings({ lastStoreId: store?.id ?? null })
       onClose()
-      nav(tripPath(part.listId, part.sessionId))
+      nav(tripPath(part.listId, part.sessionId), fromList(pathname, part.listId))
     } catch (e) {
       setError(e instanceof TripConflictError ? t('trip_conflict') : String(e))
     } finally {
@@ -105,12 +111,12 @@ export function StartTripDialog({ initialListIds, onClose }: { initialListIds: s
               {lists.map(l => {
                 const busyList = l.activeSessionId != null && !initialListIds.includes(l.id)
                 return (
-                  <button key={l.id} disabled={busyList} onClick={() => toggle(l.id)} data-testid={`trip_list_${l.name}`} role="checkbox" aria-checked={picked.has(l.id)} aria-label={l.name}>
+                  <button key={l.id} disabled={busyList} onClick={() => toggle(l.id)} data-testid={`trip_list_${l.name}`} role="checkbox" aria-checked={picked.has(l.id)}>
                     <Icon name={picked.has(l.id) ? 'boxOn' : 'box'} />
                     <span style={{ fontSize: 20 }}>{l.emoji}</span>
                     <span className="grow">
-                      <div>{l.name}</div>
-                      <div className="muted small">{busyList ? t('list_busy') : plural('items_count', l.itemCount)}</div>
+                      <div>{names[l.id]}</div>
+                      <div className="muted small">{busyList ? t('list_busy') : <NeededCount listId={l.id} />}</div>
                     </span>
                   </button>
                 )

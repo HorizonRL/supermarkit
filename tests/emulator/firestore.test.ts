@@ -258,6 +258,36 @@ describe('repository', () => {
     expect((await first<ShoppingList | null>(cb => a.watchList(l2, cb)))?.activeSessionId).toBeNull()
   })
 
+  it('says which other member moved or cancelled a trip', async () => {
+    const a = repoFor(alice)
+    const b = repoFor(bob)
+    const id = await a.createList('Home', '🏠')
+    await a.shareList(id, bob.email)
+    const part = await a.startTrip([id], null, 'SHOPPING')
+    await a.setTripState([await sessionOf(a, part)], 'PREPARE')
+    expect((await sessionOf(a, part)).movedByName).toBeNull()
+    await b.setTripState([await sessionOf(b, part)], 'SHOPPING')
+    expect((await sessionOf(repoFor(alice), part)).movedByName).toBe('Bob')
+    expect(await a.whoCancelled(part)).toBeNull()
+    await b.cancelTrip([await sessionOf(b, part)])
+    expect(await a.whoCancelled(part)).toBe('Bob')
+  })
+
+  it('puts a removed member back with their name', async () => {
+    const a = repoFor(alice)
+    const id = await a.createList('Home', '🏠')
+    await a.shareList(id, bob.email, 'Bob')
+    await a.unshareList(id, bob.email)
+    await assertFails(getDoc(doc(dbFor(bob), 'lists', id)))
+    await a.shareList(id, bob.email, 'Bob')
+    expect((await getDoc(doc(dbFor(bob), 'lists', id))).data()).toMatchObject({ memberEmails: [alice.email, bob.email], memberNames: { [bob.email]: 'Bob' } })
+  })
+
+  it('reports a list the person may not see as gone', async () => {
+    const id = await repoFor(alice).createList('Home', '🏠')
+    expect(await first(cb => repoFor(eve).watchList(id, cb))).toBeNull()
+  })
+
   it('lets a member leave and the owner delete', async () => {
     const a = repoFor(alice)
     const id = await a.createList('Home', '🏠')

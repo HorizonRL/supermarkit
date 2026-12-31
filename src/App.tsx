@@ -72,14 +72,9 @@ function Tabs({ children }: { children: React.ReactNode }) {
       {children}
       <nav className="bottom-nav">
         {TABS.map(([to, icon, label]) => (
-          <NavLink key={to} to={to} end className={({ isActive }) => (isActive ? 'active' : '')} data-testid={`tab_${label.replace('tab_', '')}`}
-            style={{ flex: 1, textDecoration: 'none', color: 'inherit' }}>
-            {({ isActive }) => (
-              <button tabIndex={-1} className={isActive ? 'active' : ''} style={{ width: '100%' }}>
-                <span className="pill"><Icon name={icon} /></span>
-                {t(label)}
-              </button>
-            )}
+          <NavLink key={to} to={to} end className={({ isActive }) => (isActive ? 'active' : '')} data-testid={`tab_${label.replace('tab_', '')}`}>
+            <span className="pill"><Icon name={icon} /></span>
+            {t(label)}
           </NavLink>
         ))}
       </nav>
@@ -115,7 +110,7 @@ export function App() {
           <BackGuard />
           <div className={`app${wide ? ' wide' : ''}`}>
             {wide && <Sidebar />}
-            <div className="page">
+            <main className="page">
             {!online && <div className="offline" role="status">{t('offline')}</div>}
             <Routes>
               <Route path="/" element={<Tabs><HomeScreen /></Tabs>} />
@@ -132,7 +127,7 @@ export function App() {
               <Route path="/trip/:listId/:sessionId" element={<TripScreen />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-            </div>
+            </main>
           </div>
         </HashRouter>
       </SnackbarHost>

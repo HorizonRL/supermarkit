@@ -1,7 +1,7 @@
 import {
   arrayRemove, arrayUnion, collection, deleteField, doc, type DocumentData, type DocumentReference,
-  type DocumentSnapshot, FieldPath, type Firestore, getDocs, increment, limit, onSnapshot, orderBy, query,
-  type Query, runTransaction, setDoc, updateDoc, where, writeBatch, deleteDoc,
+  type DocumentSnapshot, FieldPath, type Firestore, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query,
+  type Query, runTransaction, setDoc, updateDoc, waitForPendingWrites, where, writeBatch, deleteDoc,
 } from 'firebase/firestore'
 import { frequentKey, itemData, itemFrom, listFrom, num, str, strings, strOrNull } from '../domain/stored'
 import { findDuplicate, mergeItems } from '../domain/suggestions'
@@ -87,6 +87,7 @@ export function toSession(listId: string, d: DocumentSnapshot): ShoppingSession 
     itemOrder: numbers(x.itemOrder),
     startedBy: str(x.startedBy),
     startedByName: str(x.startedByName),
+    movedByName: strOrNull(x.movedByName),
     startedAt: num(x.startedAt),
     finishedAt: numOrNull(x.finishedAt),
     price: numOrNull(x.price),
@@ -131,20 +132,23 @@ export class ShoppingRepo {
   private sessionRef = (p: TripPart) => doc(this.db, 'lists', p.listId, 'sessions', p.sessionId)
   private userCol = (name: string) => collection(this.db, 'users', this.me().uid, name)
 
+  /** A list made a moment ago may not be on the server yet, which refuses to show it: try once more when it is. */
+  private patiently(listen: (onError: (e: unknown) => void) => Unsubscribe, failed: () => void): Unsubscribe {
+    let ended = false
+    const fail = (e: unknown) => { console.warn('listener failed', e); if (!ended) failed() }
+    let stop = listen(e => {
+      if ((e as { code?: string }).code !== 'permission-denied') { fail(e); return }
+      void waitForPendingWrites(this.db).catch(() => {}).then(() => { if (!ended) stop = listen(fail) })
+    })
+    return () => { ended = true; stop() }
+  }
+
   private watchQuery<T>(q: Query, map: (d: DocumentSnapshot) => T | null, cb: (rows: T[]) => void): Unsubscribe {
-    return onSnapshot(
-      q,
-      snap => cb(snap.docs.map(map).filter((x): x is T => x !== null)),
-      err => { console.warn('listener failed', err); cb([]) },
-    )
+    return this.patiently(onError => onSnapshot(q, snap => cb(snap.docs.map(map).filter((x): x is T => x !== null)), onError), () => cb([]))
   }
 
   private watchDoc<T>(ref: DocumentReference, map: (d: DocumentSnapshot) => T, cb: (v: T | null) => void): Unsubscribe {
-    return onSnapshot(
-      ref,
-      snap => cb(snap.exists() ? map(snap) : null),
-      err => { console.warn('listener failed', err); cb(null) },
-    )
+    return this.patiently(onError => onSnapshot(ref, snap => cb(snap.exists() ? map(snap) : null), onError), () => cb(null))
   }
 
   // ---------- Lists ----------
@@ -202,8 +206,11 @@ export class ShoppingRepo {
     await updateDoc(this.listRef(listId), new FieldPath('memberEmails'), arrayRemove(email), new FieldPath('memberNames', email), deleteField())
   }
 
-  async shareList(listId: string, email: string) {
-    await queued(updateDoc(this.listRef(listId), { memberEmails: arrayUnion(normalizeEmail(email)), updatedAt: this.now() }))
+  /** [name] is known when someone just removed is put back. */
+  async shareList(listId: string, email: string, name?: string) {
+    const e = normalizeEmail(email)
+    await queued(updateDoc(this.listRef(listId), new FieldPath('memberEmails'), arrayUnion(e), 'updatedAt', this.now(),
+      ...(name ? [new FieldPath('memberNames', e), name] : [])))
   }
 
   async unshareList(listId: string, email: string) {
@@ -345,6 +352,8 @@ export class ShoppingRepo {
     return firstOf<Store[]>(cb => this.watchStores(cb), [])
   }
 
+  private nameIfNotShopper = (s: ShoppingSession) => (s.startedBy === this.me().uid ? null : this.me().displayName)
+
   private stopwatchFields(first: ShoppingSession | undefined, state: SessionState) {
     const w = stopwatchAfter(first ?? { shoppingElapsedMs: 0, shoppingStartedAt: null }, state, this.now())
     return { shoppingStartedAt: w.startedAt, shoppingElapsedMs: w.elapsedMs }
@@ -354,7 +363,7 @@ export class ShoppingRepo {
   async setTripState(sessions: ShoppingSession[], state: SessionState) {
     const timer = this.stopwatchFields(sessions[0], state)
     const batch = writeBatch(this.db)
-    sessions.forEach(s => batch.update(this.sessionRef({ listId: s.listId, sessionId: s.id }), { state, ...timer }))
+    sessions.forEach(s => batch.update(this.sessionRef({ listId: s.listId, sessionId: s.id }), { state, movedByName: this.nameIfNotShopper(s), ...timer }))
     await queued(batch.commit())
   }
 
@@ -404,7 +413,7 @@ export class ShoppingRepo {
       const p = progress(rows)
       const plan = finishPlan(rows, mode)
       batch.update(this.sessionRef({ listId: session.listId, sessionId: session.id }), {
-        state: 'FINISHED', price: i === 0 ? price : null, finishedAt: t,
+        state: 'FINISHED', movedByName: this.nameIfNotShopper(session), price: i === 0 ? price : null, finishedAt: t,
         pickedCount: p.picked, notFoundCount: p.notFound, totalCount: p.total, ...timer,
       })
       plan.deleteIds.forEach(id => batch.delete(doc(this.items(session.listId), id)))
@@ -444,9 +453,17 @@ export class ShoppingRepo {
     const batch = writeBatch(this.db)
     sessions.forEach(s => {
       batch.delete(this.sessionRef({ listId: s.listId, sessionId: s.id }))
-      batch.update(this.listRef(s.listId), { activeSessionId: null, updatedAt: this.now() })
+      batch.update(this.listRef(s.listId), {
+        activeSessionId: null, cancelledTrip: { sessionId: s.id, by: this.me().displayName }, updatedAt: this.now(),
+      })
     })
     await queued(batch.commit())
+  }
+
+  /** Who cancelled a trip that is gone, if it was the last one cancelled on its list. */
+  async whoCancelled(p: TripPart): Promise<string | null> {
+    const c = toList(await getDoc(this.listRef(p.listId))).cancelledTrip
+    return c?.sessionId === p.sessionId ? c.by : null
   }
 
   // ---------- Stores ----------

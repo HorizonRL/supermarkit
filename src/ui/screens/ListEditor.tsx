@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useApp, useFrequent, useItems, useList, useSession, useWide } from '../../data/hooks'
 import { updateSettings, useSettings } from '../../data/settings'
 import type { AddResult } from '../../data/repo'
-import { QuickAdd } from '../../domain/quickAdd'
+import { type ParsedEntry, QuickAdd } from '../../domain/quickAdd'
 import { groupForEditing, stepFor } from '../../domain/session'
 import { resolveItem, type Suggestion, suggestionsFor } from '../../domain/suggestions'
 import { useI18n } from '../../i18n'
@@ -15,7 +15,7 @@ import {
 import { Icon } from '../components/icons'
 import { Loading, NewListSheet } from './Home'
 import { ItemEditorSheet } from './ItemEditor'
-import { tripPath, useStartTrip } from './StartTrip'
+import { fromList, tripPath, useStartTrip } from './StartTrip'
 
 export function ListEditorScreen() {
   const { listId = '' } = useParams()
@@ -28,6 +28,8 @@ export function ListEditorScreen() {
   const frequent = useFrequent() ?? []
   const active = useSession(list?.activeSessionId ? { listId, sessionId: list.activeSessionId } : null)
   const activeSession = active && active.state !== 'FINISHED' ? active : null
+
+  const mine = activeSession?.startedBy === user.uid
 
   const [input, setInput] = useState('')
   const [editing, setEditing] = useState<GroceryItem | null>(null)
@@ -60,7 +62,13 @@ export function ListEditorScreen() {
   }, [list, repo])
 
   // The list was deleted or we were removed from it.
-  useEffect(() => { if (list === null) nav('/', { replace: true }) }, [list, nav])
+  const leaving = useRef(false)
+  useEffect(() => {
+    if (list !== null || leaving.current) return
+    leaving.current = true
+    snack(t('no_access'))
+    nav('/', { replace: true })
+  }, [list, nav, snack, t])
 
   // Light up what was just added, in its place on the list. The words are for screen readers.
   const [fresh, setFresh] = useState<string[]>([])
@@ -82,9 +90,16 @@ export function ListEditorScreen() {
     setSaid(r.merged.length === r.names.length ? `${t('amount_updated')}: ${r.merged.join(', ')}` : `${t('added_items')}: ${r.names.join(', ')}`)
   }
 
+  /** An amount like 0 or 99999: keep what was typed and ask. */
+  const refused = (entries: ParsedEntry[]) => {
+    const bad = entries.find(e => e.badAmount)
+    if (bad) snack(t('check_amount', bad.name))
+    return !!bad
+  }
+
   const submit = async () => {
     const entries = QuickAdd.parseAll(input)
-    if (!entries.length) return
+    if (!entries.length || refused(entries)) return
     setInput('')
     announce(await repo.addOrMerge(listId, items, entries.map(e => resolveItem(e, frequent))))
   }
@@ -93,7 +108,9 @@ export function ListEditorScreen() {
   const addSuggestion = async (s: Suggestion) => {
     const segments = QuickAdd.split(input)
     const parsed = QuickAdd.parseOne(segments.at(-1) || s.name)
-    const extra = segments.slice(0, -1).map(seg => resolveItem(QuickAdd.parseOne(seg), frequent))
+    const before = segments.slice(0, -1).map(QuickAdd.parseOne)
+    if (refused([...before, parsed])) return
+    const extra = before.map(e => resolveItem(e, frequent))
     setInput('')
     announce(await repo.addOrMerge(listId, items, [...extra, resolveItem(parsed, frequent, s)]))
   }
@@ -140,7 +157,7 @@ export function ListEditorScreen() {
     <QuickAddBar
       wide={wide}
       shop={!wide && needed > 0 && !activeSession && (
-        <button type="button" className="btn" disabled={!!starting} onClick={() => void start(listId)} aria-label={t('start_shopping_n', needed)} data-testid="start_shopping">
+        <button type="button" className="btn" disabled={!!starting} onClick={() => void start(listId)} aria-label={`${t('shop')}, ${plural('needed_n', needed)}`} data-testid="start_shopping">
           <Icon name="cart" />{starting ? t('starting') : t('shop')}
         </button>
       )}
@@ -167,11 +184,10 @@ export function ListEditorScreen() {
         </button>
         {showNotNeeded && <div className="panel">{notNeeded.map(item => (
           <SwipeNeedRow key={item.id} noNeed onToggle={() => toggleNoNeed(item)}>
-            <div className="row off" role="button" tabIndex={0} onClick={() => edit(item)}
-              onKeyDown={e => e.key === 'Enter' && edit(item)} data-testid={`item_${item.name}`} data-no-need="true">
+            <div className="row off open" onClick={() => edit(item)} data-testid={`item_${item.name}`} data-no-need="true">
               {item.picture && <ItemThumb picture={item.picture} category={item.category} size={40} dim name={item.name} />}
-              <div className="grow"><div className="name">{item.name}</div></div>
-              <button className="btn tonal" onClick={e => { e.stopPropagation(); toggleNoNeed(item) }} data-testid={`need_${item.name}`}>
+              <button type="button" className="row-open grow"><span className="name">{item.name}</span></button>
+              <button className="btn tonal" onClick={e => { e.stopPropagation(); toggleNoNeed(item) }} aria-label={`${t('need')}: ${item.name}`} data-testid={`need_${item.name}`}>
                 <Icon name="add" />{t('need')}
               </button>
             </div>
@@ -189,7 +205,7 @@ export function ListEditorScreen() {
         actions={<>
           {wide ? <>
             {needed > 0 && !activeSession && (
-              <button className="btn text" title={t('go_shopping')} disabled={!!starting} onClick={() => void start(listId)} data-testid="start_shopping"><Icon name="cart" /><span className="lbl">{starting ? t('starting') : t('go_shopping')}</span></button>
+              <button className="btn" disabled={!!starting} onClick={() => void start(listId)} data-testid="start_shopping"><Icon name="cart" />{starting ? t('starting') : t('go_shopping')}</button>
             )}
             <button className="btn text" title={t('compare_prices')} onClick={() => nav(`/list/${listId}/prices`)} data-testid="compare_prices"><Icon name="tag" /><span className="lbl">{t('compare_prices')}</span></button>
             <button className="btn text" title={t('history')} onClick={() => nav(`/list/${listId}/history`)} data-testid="menu_history"><Icon name="history" /><span className="lbl">{t('history')}</span></button>
@@ -216,14 +232,21 @@ export function ListEditorScreen() {
       <div className="content">
         <div className="sr-only" role="status">{said}</div>
         {activeSession && (
-          <button className="banner" onClick={() => nav(tripPath(listId, activeSession.id))} data-testid="session_banner">
+          <button className="banner" onClick={() => nav(tripPath(listId, activeSession.id), fromList(`/list/${listId}`, listId))} data-testid="session_banner">
             <Icon name="cart" />
             <span className="grow">
-              <div style={{ fontWeight: 600 }}>{t('session_in_progress_by', activeSession.startedByName)}</div>
-              <div className="small">{t('tap_to_follow')}</div>
+              <div style={{ fontWeight: 600 }}>{mine ? t('you_are_shopping') : t('session_in_progress_by', activeSession.startedByName)}</div>
+              <div className="small">{t(mine ? 'continue_shopping' : 'tap_to_follow')}</div>
             </span>
             <Icon name="chevron" className="chev" />
           </button>
+        )}
+        {settings.dinersOffer === 'due' && (
+          <div className="tip-card diners" role="status" data-testid="diners_offer">
+            <span className="grow"><b>{t('share_receipts')}?</b> {t('share_receipts_explain')}</span>
+            <button className="btn text" onClick={() => updateSettings({ dinersOffer: 'answered' })}>{t('not_now')}</button>
+            <button className="btn tonal" onClick={() => updateSettings({ dinersOffer: 'answered', shareReceipts: true })} data-testid="diners_yes">{t('turn_on')}</button>
+          </div>
         )}
         {items.length === 0 && <EmptyState icon="edit" title={t('empty_list_title')} body={t('empty_list_body')} />}
         {items.length > 0 && !wide && !settings.swipeTipSeen && (
@@ -281,6 +304,7 @@ export function ListEditorScreen() {
             <button className="btn text" onClick={() => setDialog(null)}>{t('cancel')}</button>
             <button className="btn destroy" data-testid="confirm_delete" onClick={async () => {
               setDialog(null)
+              leaving.current = true
               await (isOwner ? repo.deleteList(listId) : repo.leaveList(listId))
               nav('/', { replace: true })
             }}>{isOwner ? t('delete') : t('leave')}</button>
@@ -308,13 +332,13 @@ export function SwipeNeedRow({ noNeed, onToggle, children }: { noNeed: boolean; 
 function EditorItemRow({ item, fresh, by, current, onNoNeed, onClick, onMinus, onPlus }: { item: GroceryItem; /** Just added. */ fresh: boolean; /** Who added it, when it wasn't me. */ by: string; /** Open in the side panel. */ current?: boolean; /** Adds a button for it, shown on hover. */ onNoNeed?: () => void; onClick: () => void; onMinus: () => void; onPlus: () => void }) {
   const { t } = useI18n()
   return (
-    <div className={`row${current ? ' current' : ''}${fresh ? ' fresh' : ''}`} role="button" tabIndex={0} onClick={onClick} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && onClick()}
-      data-testid={`item_${item.name}`} data-no-need={item.noNeed} style={{ cursor: 'pointer' }}>
+    <div className={`row open${current ? ' current' : ''}${fresh ? ' fresh' : ''}`} onClick={onClick} data-testid={`item_${item.name}`} data-no-need={item.noNeed}>
       {item.picture && <ItemThumb picture={item.picture} category={item.category} size={42} name={item.name} />}
-      <div className="grow">
-        <div className="name">{item.name}</div>
-        {item.note.trim() && <div className="note-preview" data-testid={`note_${item.name}`}>{item.note.trim().split('\n')[0]}</div>}
-      </div>
+      {/* A click reaches the row, which opens the item; this is the way in for a keyboard or a screen reader. */}
+      <button type="button" className="row-open grow">
+        <span className="name">{item.name}</span>
+        {item.note.trim() && <span className="note-preview" data-testid={`note_${item.name}`}>{item.note.trim().split('\n')[0]}</span>}
+      </button>
       {by && <span title={t('added_by', by)}><Avatar name={by} size={24} /></span>}
       {onNoNeed && <span className="on-hover" onClick={e => e.stopPropagation()}><IconButton icon="removeCart" label={t('no_need')} onClick={onNoNeed} testId={`no_need_${item.name}`} /></span>}
       <Amount quantity={item.quantity} unit={item.unit} onMinus={onMinus} onPlus={onPlus} testPrefix={`${item.name}_`} />
@@ -393,10 +417,13 @@ function ShareDialog({ list, myEmail, isOwner, onClose }: { list: ShoppingList; 
   const inviteText = t('invite_text', list.name, appUrl)
   /** Who was just added, to go on to sending them the link. */
   const [added, setAdded] = useState<string | null>(null)
+  /** Who was just removed, to be able to put them back. */
+  const [removed, setRemoved] = useState<{ email: string; name?: string } | null>(null)
   const add = () => {
     if (!isValidEmail(email)) { setInvalid(true); return false }
     void repo.shareList(list.id, email)
     setAdded(normalizeEmail(email))
+    setRemoved(null)
     setEmail('')
     setInvalid(false)
     return true
@@ -421,10 +448,16 @@ function ShareDialog({ list, myEmail, isOwner, onClose }: { list: ShoppingList; 
                 {e === list.ownerEmail ? t('owner') : list.memberNames[e] ? e : t('invited')}
               </div>
             </div>
-            {isOwner && e !== myEmail && <IconButton icon="close" label={t('remove')} onClick={() => void repo.unshareList(list.id, e)} testId={`remove_member_${e}`} />}
+            {isOwner && e !== myEmail && <IconButton icon="close" label={t('remove')} onClick={() => { setRemoved({ email: e, name: list.memberNames[e] }); setAdded(null); void repo.unshareList(list.id, e) }} testId={`remove_member_${e}`} />}
           </div>
         ))}
       </div>
+      {removed && (
+        <p className="added-note row-flex" role="status">
+          <span className="grow">{t('member_removed', removed.name ?? removed.email)}</span>
+          <button type="button" className="btn text" onClick={() => { void repo.shareList(list.id, removed.email, removed.name); setRemoved(null) }} data-testid="undo_remove">{t('undo')}</button>
+        </p>
+      )}
       <form className="row-flex" style={{ marginTop: 12 }} onSubmit={e => { e.preventDefault(); add() }}>
         <input className="input" type="email" autoComplete="off" spellCheck={false} aria-label={t('invite_by_email')} value={email} onChange={e => { setEmail(e.target.value); setInvalid(false) }} placeholder={t('invite_by_email')} data-testid="share_email" />
         <button className="btn tonal" type="submit" disabled={!email.trim()} data-testid="share_add">{t('add')}</button>

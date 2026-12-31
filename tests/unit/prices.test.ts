@@ -16,6 +16,20 @@ const index = loadIndex({
     ['7290002057369', 'מלפפון במלח 10-12 540גרם', 540, 'גרם', 0, 10.5, 8.6, 9.9],
     ['7290000207438', 'שמן זית קלאסי 500 מ"ל', 500, 'מ"ל', 0, 33.9, 24.9, null],
     ['7290000207439', 'שמן זית למאור 1 ליטר', 1, 'ליטר', 0, null, null, 14.9],
+    ['1001', 'פסטרמה הודו 200 גרם', 200, 'גרם', 0, 20, 20, 20],
+    ['1002', 'פסטה לבבות 400 גרם', 400, 'גרם', 0, 7.9, 7.9, null],
+    ['1003', 'סוכרלוז נוזל', 1, '', 0, 28, 22, 24],
+    ['1004', 'סוכר לבן 1 ק"ג', 1, 'קילוגרם', 0, 4.9, 4.9, 5.5],
+    ['1005', 'שמנת לבישול 1 ל', 1, 'ליטר', 0, 9, 9, 9],
+    ['1006', 'שמן קנולה 1 ל', 1, 'ליטר', 0, 14.9, 14.9, null],
+    ['1007', 'שמפו שטיחים 1 ל', 1, 'ליטר', 0, 30, 30, 30],
+    ['1008', 'שמפו קלאסי 600 מ"ל', 600, 'מ"ל', 0, 19, 18, null],
+    ['1009', 'קמח שקדים 200 גרם', 200, 'גרם', 0, 20, 20, 20],
+    ['1010', 'קמח לבן 1 ק"ג', 1, 'קילוגרם', 0, 6, 8, null],
+    ['1011', 'טונה בשמן 4*160 ג', 640, 'גרם', 0, 26, 25, 25],
+    ['1012', 'נוזל כלים לימון 1 ליטר', 1, 'ליטר', 0, 16, 14, null],
+    ['1013', 'עוף שלם טרי', 1, 'קילוגרם', 1, 30, 28, null],
+    ['1014', 'אננס משומר', 1, '', 0, 5, 50, null],
   ],
 })
 
@@ -41,6 +55,23 @@ describe('price index matching', () => {
     const q = quoteItem(index, newItem({ name: 'שמן זית', quantity: 1, unit: 'l', category: 'pantry' }))
     expect(q.perChain[2]).toBeNull()
   })
+  it.each([
+    ['Pasta', 'פסטה לבבות 400 גרם'], ['Sugar', 'סוכר לבן 1 ק"ג'], ['Oil', 'שמן קנולה 1 ל'], ['Shampoo', 'שמפו קלאסי 600 מ"ל'],
+    ['Flour', 'קמח לבן 1 ק"ג'], ['tuna', 'טונה בשמן 4*160 ג'], ['Chicken', 'עוף שלם טרי'], ['Dish soap', 'נוזל כלים לימון 1 ליטר'], ['סוכר', 'סוכר לבן 1 ק"ג'],
+  ])('finds the everyday product for %s', (name, product) => {
+    const q = quoteItem(index, newItem({ name, quantity: 1, unit: 'unit' }))
+    expect([q.product?.name, q.unsure]).toEqual([product, false])
+  })
+  it('leaves a doubtful match out of the totals until the user chooses', () => {
+    const doubtful = quoteItem(index, newItem({ name: 'אננס' })) // Ten times the price at another chain.
+    expect(doubtful.unsure).toBe(true)
+    expect(compareList(index, [doubtful]).map(t => t.total)).toEqual([0, 0, 0])
+    expect(quoteItem(index, newItem({ name: 'אננס', barcode: '1014' })).unsure).toBe(false)
+  })
+  it('finds products by the start of a word while searching by hand', () => {
+    expect(searchProducts(index, 'קנו', 5, false, true)[0].name).toBe('שמן קנולה 1 ל')
+    expect(searchProducts(index, 'קנו')).toEqual([])
+  })
   it('uses the product the user chose', () => {
     const q = quoteItem(index, newItem({ name: 'חלב', quantity: 1, unit: 'unit', category: 'dairy', barcode: '7290000099999' }))
     expect(q.chosen).toBe(true)
@@ -56,6 +87,12 @@ describe('amounts', () => {
     expect(lineCost({ quantity: 3, unit: 'l' }, milk, 6).cost).toBe(18)
     expect(lineCost({ quantity: 1, unit: 'l' }, oil, 30).cost).toBe(60)
     expect(lineCost({ quantity: 2, unit: 'unit' }, oil, 30).cost).toBe(60)
+  })
+  it('buys eggs by the carton', () => {
+    const eggs = { ...milk, name: 'ביצים גדול L 12' }
+    expect(lineCost({ quantity: 6, unit: 'unit' }, eggs, 14).cost).toBe(14)
+    expect(lineCost({ quantity: 18, unit: 'unit' }, eggs, 14).cost).toBe(28)
+    expect(lineCost({ quantity: 2, unit: 'pack' }, eggs, 14).cost).toBe(28)
   })
   it('prices loose produce per kg, estimating pieces', () => {
     expect(lineCost({ quantity: 500, unit: 'g' }, cuc, 8).cost).toBe(4)

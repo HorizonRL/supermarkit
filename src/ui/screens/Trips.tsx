@@ -55,15 +55,16 @@ function TripDetails({ trip, onClose }: { trip: TripRecord; onClose: () => void 
     [t('trip_items'), t('picked_n', s.pickedCount, s.totalCount) + (s.notFoundCount ? `, ${t('missing_n', s.notFoundCount)}` : '')],
     [t('shopping_time'), s.shoppingElapsedMs > 0 ? duration(s.shoppingElapsedMs) : null],
   ]
+  const value = parsePrice(text)
   const save = () => {
-    const value = parsePrice(text)
+    if (value === undefined) return
     if (value !== s.price) void repo.setTripPrice({ listId: s.listId, sessionId: s.id }, value)
     onClose()
   }
   return (
     <Dialog title={dateTime(tripTime(trip))} onClose={onClose} testId="trip_details" actions={<>
       <button className="btn text" onClick={onClose}>{t('close')}</button>
-      <button className="btn" onClick={save} data-testid="save_price">{t('save')}</button>
+      <button className="btn" onClick={save} disabled={value === undefined} data-testid="save_price">{t('save')}</button>
     </>}>
       <form className="stack" onSubmit={e => { e.preventDefault(); save() }}>
         <dl className="facts">{facts.map(([k, v]) => v && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -73,15 +74,18 @@ function TripDetails({ trip, onClose }: { trip: TripRecord; onClose: () => void 
   )
 }
 
-/** What was paid, with the currency beside the number. */
+/** What was paid, with the currency beside the number. Says so when what was typed isn't a price. */
 export function PriceField({ label, value, onChange, autoFocus }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  const { t } = useI18n()
+  const invalid = parsePrice(value) === undefined
   return (
     <div className="field">
       <label htmlFor="price">{label}</label>
       <div className="price-field" dir="ltr">
         <span aria-hidden="true">₪</span>
-        <input id="price" className="input big" inputMode="decimal" autoComplete="off" autoFocus={autoFocus} value={value} onChange={e => onChange(e.target.value)} placeholder="0.00" data-testid="price_field" />
+        <input id="price" className="input big" inputMode="decimal" autoComplete="off" autoFocus={autoFocus} value={value} onChange={e => onChange(e.target.value)} placeholder="0.00" aria-invalid={invalid} aria-describedby={invalid ? 'price_error' : undefined} data-testid="price_field" />
       </div>
+      {invalid && <div className="error-text" role="alert" id="price_error">{t('invalid_price')}</div>}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { listNames } from '../domain/listNames'
 import { mergeTripGroups } from '../domain/spending'
 import type {
   AppUser, FrequentItem, GroceryItem, ShoppingList, ShoppingSession, Store, TripPart, TripRecord,
@@ -35,6 +36,12 @@ export function useLists() {
   return useLive<ShoppingList[]>(cb => repo.watchLists(cb), [repo, user.uid])
 }
 
+/** What to call each list, by id, with same-named lists told apart. */
+export function useListNames(lists: ShoppingList[]) {
+  const { user } = useApp()
+  return useMemo(() => listNames(lists, user.uid), [lists, user.uid])
+}
+
 export function useList(listId: string) {
   const { repo } = useApp()
   return useLive<ShoppingList | null>(cb => repo.watchList(listId, cb), [repo, listId])
@@ -44,6 +51,9 @@ export function useItems(listId: string | null) {
   const { repo } = useApp()
   return useLive<GroceryItem[]>(listId ? cb => repo.watchItems(listId, cb) : null, [repo, listId])
 }
+
+/** How many items of a list are to buy; undefined while loading. The voice inbox listens to every list's items anyway, so this costs no extra reads. */
+export const useNeeded = (listId: string) => useItems(listId)?.filter(i => !i.noNeed).length
 
 /** Keeps the screen from turning off while [on]; the browser drops the lock when the app is hidden, so it's taken again on return. */
 export function useScreenOn(on: boolean) {

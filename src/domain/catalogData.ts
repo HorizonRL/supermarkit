@@ -42,6 +42,7 @@ Yogurt|יוגורט|dairy
 Sour cream|שמנת חמוצה|dairy
 Cream|שמנת מתוקה|dairy
 Labneh|לבנה|dairy
+Chocolate milk|שוקו|dairy
 Mozzarella|מוצרלה|dairy
 Feta|פטה|dairy
 Chicken breast|חזה עוף|meat|kg

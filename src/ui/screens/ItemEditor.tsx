@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { NOTE_MAX } from '../../domain/stored'
 import { compressImage, type ImageSuggestion, safePicture, searchImages } from '../../data/images'
 import { findInCatalog } from '../../domain/catalog'
+import { maxAmount } from '../../domain/quickAdd'
 import { useI18n } from '../../i18n'
 import { CATEGORY_KEYS, type GroceryItem, UNITS } from '../../model'
 import { Dialog, ItemThumb, Sheet, SidePanel, SwitchRow, useSnackbar } from '../components/common'
 import { Icon } from '../components/icons'
+
+const PICS_IN_ROW = 4
 
 /**
  * Edits an item, in a sheet or ([docked]) in a panel beside the list. The list stays usable next to the panel, so
@@ -25,6 +28,7 @@ export function ItemEditorSheet({ initial, docked, onDraft, onClose, onSave, onD
   const [qtyText, setQtyText] = useState(String(initial.quantity))
   const [pics, setPics] = useState<ImageSuggestion[] | null>(null)
   const [searching, setSearching] = useState(false)
+  const [allPics, setAllPics] = useState(false)
   const [showUrl, setShowUrl] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const set = (patch: Partial<GroceryItem>) => setItem(i => ({ ...i, ...patch }))
@@ -39,9 +43,11 @@ export function ItemEditorSheet({ initial, docked, onDraft, onClose, onSave, onD
   useEffect(() => { if (!initial.picture && initial.name) void search() }, [])
 
   const qty = Number(qtyText.replace(',', '.'))
-  const valid = item.name.trim() !== '' && Number.isFinite(qty) && qty > 0
+  const qtyOk = Number.isFinite(qty) && qty > 0 && qty <= maxAmount(item.unit)
+  const valid = item.name.trim() !== '' && qtyOk
 
-  const result = { ...item, name: item.name.trim(), quantity: qty }
+  // A field that can't be saved keeps its old value, so it doesn't take the other changes down with it.
+  const result = { ...item, name: item.name.trim() || initial.name, quantity: qtyOk ? qty : initial.quantity }
 
   const first = useRef(true)
   useEffect(() => {
@@ -50,10 +56,10 @@ export function ItemEditorSheet({ initial, docked, onDraft, onClose, onSave, onD
     setQtyText(String(initial.quantity))
   }, [initial.quantity, initial.unit, initial.noNeed])
   const changed = (Object.keys(result) as (keyof GroceryItem)[]).some(k => result[k] !== initial[k])
-  useEffect(() => { onDraft?.(valid && changed ? result : null) })
+  useEffect(() => { onDraft?.(changed ? result : null) })
   const snack = useSnackbar()
   const close = () => {
-    if (!valid || !changed) { onClose(); return }
+    if (!changed) { onClose(); return }
     onSave(result)
     snack(t('changes_saved'), { label: t('undo'), run: () => onSave(initial) })
   }
@@ -73,7 +79,7 @@ export function ItemEditorSheet({ initial, docked, onDraft, onClose, onSave, onD
         <div className="row-flex">
           <div className="field" style={{ flex: 1 }}>
             <label htmlFor="item_qty">{t('amount')}</label>
-            <input id="item_qty" className="input" inputMode="decimal" value={qtyText} onChange={e => setQtyText(e.target.value)} data-testid="item_qty" />
+            <input id="item_qty" className="input" inputMode="decimal" value={qtyText} onChange={e => setQtyText(e.target.value)} aria-invalid={!qtyOk} aria-describedby={qtyOk ? undefined : 'qty_error'} data-testid="item_qty" />
           </div>
           <div className="field" style={{ flex: 1 }}>
             <label htmlFor="item_unit">{t('unit')}</label>
@@ -82,6 +88,7 @@ export function ItemEditorSheet({ initial, docked, onDraft, onClose, onSave, onD
             </select>
           </div>
         </div>
+        {!qtyOk && <div className="error-text" role="alert" id="qty_error" style={{ marginTop: -8 }}>{t('invalid_amount', maxAmount(item.unit))}</div>}
 
         <div className="field">
           <label htmlFor="item_note">{t('item_note')}</label>
@@ -119,14 +126,15 @@ export function ItemEditorSheet({ initial, docked, onDraft, onClose, onSave, onD
           {searching && <div className="muted small">{t('searching')}</div>}
           {!searching && pics?.length === 0 && <div className="muted small">{t('no_pictures_found')}</div>}
           {!!pics?.length && (
-            <div className="pic-grid">
-              {pics.map(p => (
+            <div className={`pic-grid${allPics ? '' : ' one'}`}>
+              {(allPics ? pics : pics.slice(0, PICS_IN_ROW)).map(p => (
                 <button type="button" key={p.thumbUrl} className={item.picture === p.fullUrl ? 'on' : ''} title={p.source} onClick={() => set({ picture: p.fullUrl })}>
                   <img src={p.thumbUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
                 </button>
               ))}
             </div>
           )}
+          {!allPics && (pics?.length ?? 0) > PICS_IN_ROW && <button type="button" className="btn text" onClick={() => setAllPics(true)} data-testid="more_pictures">{t('more_pictures')}</button>}
         </div>
 
         <div style={{ margin: '0 -14px' }}>

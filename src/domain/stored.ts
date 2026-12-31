@@ -18,6 +18,7 @@ export const frequentKey = (name: string) => normalize(name).replace(/[/.#[\]$]/
 export function listFrom(id: string, x: Data): ShoppingList {
   const names: Record<string, string> = {}
   for (const [k, v] of Object.entries((x.memberNames as Data) ?? {})) if (typeof v === 'string') names[k] = v
+  const cancelled = x.cancelledTrip as Data | undefined
   return {
     id,
     name: str(x.name),
@@ -28,6 +29,7 @@ export function listFrom(id: string, x: Data): ShoppingList {
     memberNames: names,
     itemCount: Math.max(0, num(x.itemCount)),
     activeSessionId: strOrNull(x.activeSessionId),
+    ...(cancelled ? { cancelledTrip: { sessionId: str(cancelled.sessionId), by: str(cancelled.by) } } : {}),
     createdAt: num(x.createdAt),
     updatedAt: num(x.updatedAt),
   }

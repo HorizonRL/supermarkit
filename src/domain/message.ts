@@ -16,38 +16,18 @@ const LEAD = words(`
   היי הי הייי שלום אהובי אהובתי מאמי מותק בבקשה תקנה תקני תקנו תביא תביאי תביאו קנה קני צריך צריכה צריכים אנחנו אפשר
   אתה את יכול יכולה לקנות להביא לי לנו גם וגם עוד ועוד יש אין נגמר נגמרה נגמרו חסר חסרה חסרים תודה אה אז מהסופר בסופר לסופר
   hi hey hello please pls buy get bring grab we i need also some thanks thank us me the a an and plus ok okay
+  only just love mom mum dad mommy daddy dear darling sweetie guys lovely בדרך רק אמא אבא
 `)
-const TAIL = words('בבקשה תודה רבה מהסופר בסופר אם אפשר please pls thanks thank you too also גם')
-const PHRASES = /^(?:(?:can|could|would) you|we(?:'re| are) out of|don'?t forget|אל תשכחי?|רשימת קניות|shopping list)(?=\s|$)/i
+const TAIL = words('בבקשה תודה רבה מהסופר בסופר אם אפשר please pls thanks thank you too also גם מחר היום הערב tomorrow today tonight later asap love mom mum dad')
+const PHRASES = /^(?:(?:can|could|would) you|we(?:'re| are) out of|pick(?: me| us)? up|don'?t forget(?: to)?|(?:remember|לזכור|לא לשכוח)(?: to)?|אל תשכחי?|רשימת קניות|shopping list)(?=\s|$)/i
+/** Along the way is when, not what. */
+const WHEN = /\s*\b(?:on|along) (?:the|your|my) way(?: home| back)?\b/gi
+/** "Don't buy milk": understood, but offered unticked. "Don't forget milk" is the opposite. */
+const NEGATED = /^(?:(?:please|we|you|i|so|and|but) )*(?:(?:do not|don'?t) (?!forget)|no need |אל (?!תשכח)|לא (?!לשכוח))(?:need |want )?(?:to |for )?/i
 const QUESTION = /^(?:מה|מתי|איפה|איך|למה|מי|what|when|where|how|why|who|are|is|did|do)\s/i
-
-const NUMBERS: Record<string, string> = Object.fromEntries(
-  ([
-    [1, 'one אחד אחת'], [2, 'two שני שתי שניים שתיים'], [3, 'three שלוש שלושה'], [4, 'four ארבע ארבעה'],
-    [5, 'five חמש חמישה'], [6, 'six שש שישה'], [7, 'seven שבע שבעה'], [8, 'eight שמונה'], [9, 'nine תשע תשעה'],
-    [10, 'ten עשר עשרה'], [12, 'dozen תריסר'],
-  ] as [number, string][]).flatMap(([n, ws]) => ws.split(' ').map(w => [w, String(n)])),
-)
-/** Units people write without a number: "קילו עגבניות", "a pack of pasta". */
-const UNIT = 'קילו|ק["״]ג|ליטר|חבילה|חבילת|kilo|kg|liter|litre|pack'
 
 /** Marks where a parenthesized note was, so it stays with its product when "and" splits the phrase. */
 const NOTE_MARK = /\ue000(\d+)\ue001/g
-
-/** Rewrites spelled-out amounts so the quick-add parser understands them: "חצי קילו גבינה" -> "0.5 קילו גבינה". */
-function spellOut(text: string): string {
-  let s = text
-  const first = s.split(' ')[0].toLowerCase()
-  if (NUMBERS[first] && s.includes(' ')) s = NUMBERS[first] + s.slice(first.length)
-  s = s
-    .replace(new RegExp(`^(${UNIT})\\s+וחצי\\s+`, 'i'), '1.5 $1 ')
-    .replace(new RegExp(`^(?:חצי|half(?: an?)?)\\s+(${UNIT})\\s+`, 'i'), '0.5 $1 ')
-    .replace(new RegExp(`^(?:רבע|quarter(?: an?)?)\\s+(${UNIT})\\s+`, 'i'), '0.25 $1 ')
-    .replace(new RegExp(`^(${UNIT})\\s+(?=\\S)`, 'i'), '1 $1 ')
-    .replace(new RegExp(`^(\\D+)\\s+(?:חצי|half(?: an?)?)\\s+(${UNIT})$`, 'i'), '$1 0.5 $2')
-    .replace(new RegExp(`^(\\D+)\\s+(${UNIT})$`, 'i'), '$1 1 $2')
-  return s.replace(/^([\d.,]+) חבילת /, '$1 חבילה ')
-}
 
 function stripChatter(text: string): string {
   let ws = text.trim()
@@ -75,8 +55,8 @@ export function parseMessage(text: string, known: string[] = []): MessageEntry[]
   }
   const isWhole = (name: string) => history.has(normalize(name)) || !!findInCatalog(name)
   const parse = (s: string): ParsedEntry => {
-    const e = QuickAdd.parseOne(spellOut(stripChatter(s.replace(NOTE_MARK, ''))))
-    let name = e.name.replace(/^(?:of|של)\s+/i, '')
+    const e = QuickAdd.parseOne(stripChatter(s.replace(NOTE_MARK, '')))
+    let name = e.name
     // "נגמר החלב" and a follow-up message "וחלב" both ask for "חלב".
     if (/^[הו][א-ת]/.test(name) && !isWhole(name) && isWhole(name.slice(1))) name = name.slice(1)
     return { ...e, name: name.charAt(0).toUpperCase() + name.slice(1) }
@@ -102,6 +82,7 @@ export function parseMessage(text: string, known: string[] = []): MessageEntry[]
 
   const out: MessageEntry[] = []
   const lines = text
+    .replace(/[’‘]/g, "'")
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
     .split('\n')
     .map(l => l.trim()
@@ -121,13 +102,15 @@ export function parseMessage(text: string, known: string[] = []): MessageEntry[]
       const notes: string[] = []
       const plain = part.replace(/\s*\(([^)]*)\)/g, (_, n: string) => `\ue000${notes.push(n.trim()) - 1}\ue001 `)
       const asked = plain.includes('?')
-      const clean = stripChatter(plain.replace(/[?!…]+/g, ' ').replace(/\s+/g, ' ').trim())
+      const said = plain.replace(/[?!…]+/g, ' ').replace(WHEN, ' ').replace(/\s+/g, ' ').trim()
+      const negated = NEGATED.test(said)
+      const clean = stripChatter(said.replace(NEGATED, ''))
       if (!clean) continue
       splitAnd(clean).forEach(piece => {
         const e = parse(piece)
         if (!/[\p{L}]/u.test(e.name)) return
         const chat = !isProduct(e.name) && (asked || QUESTION.test(e.name + ' ') || e.name.split(' ').length > 4)
-        out.push({ ...e, note: [...piece.matchAll(NOTE_MARK)].map(x => notes[Number(x[1])]).filter(Boolean).join(', '), likely: !chat })
+        out.push({ ...e, note: [...piece.matchAll(NOTE_MARK)].map(x => notes[Number(x[1])]).filter(Boolean).join(', '), likely: !chat && !negated && !e.badAmount })
       })
     }
   }

@@ -254,10 +254,10 @@ export function stepFor(unit: QtyUnit): number {
   return 1
 }
 
-/** Parses a price typed with either '.' or ',' as decimal separator. */
-export function parsePrice(text: string): number | null {
-  const cleaned = text.trim().replace(/[^0-9.,]/g, '').replace(',', '.')
-  if (!cleaned) return null
-  const n = Number(cleaned)
-  return Number.isFinite(n) && n >= 0 ? n : null
+/** Parses a price typed with either '.' or ',' as decimal separator: null when empty, undefined when it isn't a price. */
+export function parsePrice(text: string): number | null | undefined {
+  const s = text.replace(/[\s\u200e\u200f]/g, '').replace(/^₪|₪$/, '')
+  if (!s) return null
+  if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(s)) return Number(s.replace(/,/g, ''))
+  return /^(\d+([.,]\d{0,2})?|[.,]\d{1,2})$/.test(s) ? Number(s.replace(',', '.')) : undefined
 }

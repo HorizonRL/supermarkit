@@ -71,6 +71,15 @@ describe('quick add parser', () => {
     ['2 חלב', parsed('חלב', 2)],
     ['1 קילו עגבניות', parsed('עגבניות', 1, 'kg')],
     ['ביצים 2 חבילות', parsed('ביצים', 2, 'pack')],
+    ['1/2 kg cheese', parsed('Cheese', 0.5, 'kg')],
+    ['1½ kg apples', parsed('Apples', 1.5, 'kg')],
+    ['six eggs', parsed('Eggs', 6)],
+    ['half a dozen eggs', parsed('Eggs', 6)],
+    ['חצי קילו גבינה', parsed('גבינה', 0.5, 'kg')],
+    ['two kilos of tomatoes', parsed('Tomatoes', 2, 'kg')],
+    ['-5 milk', parsed('Milk', 5)],
+    ['0 eggs', { ...parsed('Eggs'), badAmount: true }],
+    ['99999 apples', { ...parsed('Apples', 99999), badAmount: true }],
   ]
   it.each(cases)('parses %s', (input, expected) => expect(QuickAdd.parseOne(input)).toEqual(expected))
   it('keeps numbers inside names', () => expect(QuickAdd.parseOne('7up').name).toBe('7up'))
@@ -235,6 +244,9 @@ describe('trips', () => {
     expect(parsePrice('123,50')).toBeCloseTo(123.5)
     expect(parsePrice('₪99.90')).toBeCloseTo(99.9)
     expect(parsePrice('')).toBeNull()
+    expect(parsePrice('1,234.50')).toBe(1234.5)
+    expect(parsePrice('120 ₪')).toBe(120)
+    for (const bad of ['12o', '1o5', 'abc', '-5', '1.2.3']) expect(parsePrice(bad)).toBeUndefined()
   })
 })
 

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { useApp, useLists } from '../../data/hooks'
+import { useApp, useListNames, useLists } from '../../data/hooks'
 import { useI18n } from '../../i18n'
 import { NewListSheet } from '../screens/Home'
 import { StartTripDialog } from '../screens/StartTrip'
-import { Avatar } from './common'
+import { Avatar, NeededCount } from './common'
 import { Icon, type IconName } from './icons'
 
 const PAGES: [string, IconName, 'tab_trips' | 'stores' | 'tab_spending'][] = [
@@ -15,12 +15,13 @@ const PAGES: [string, IconName, 'tab_trips' | 'stores' | 'tab_spending'][] = [
 
 /** Wide screens: every list and page one click away, always. Takes the place of the home screen and the bottom tabs. */
 export function Sidebar() {
-  const { t, plural } = useI18n()
+  const { t } = useI18n()
   const { repo, user } = useApp()
   const nav = useNavigate()
   const { pathname } = useLocation()
   // Oldest first, so a list keeps its place however it's used.
   const lists = [...(useLists() ?? [])].sort((a, b) => a.createdAt - b.createdAt)
+  const names = useListNames(lists)
   const [creating, setCreating] = useState(false)
   const [several, setSeveral] = useState(false)
   // A list stays marked on its own pages: history, prices and trip.
@@ -35,10 +36,10 @@ export function Sidebar() {
         <Link key={l.id} to={`/list/${l.id}`} className={`side-link${l.id === listId ? ' active' : ''}`} aria-current={l.id === listId ? 'page' : undefined}
           data-testid={`side_list_${l.name}`}>
           <span className="side-emoji">{l.emoji}</span>
-          <span className="grow clip">{l.name}</span>
+          <span className="grow clip">{names[l.id]}</span>
           {l.activeSessionId
             ? <span className="side-live" title={t('shopping_now')}><Icon name="cart" /></span>
-            : <span className="side-count" title={plural('items_count', l.itemCount)}>{l.itemCount}</span>}
+            : <span className="side-count"><NeededCount listId={l.id} short /></span>}
         </Link>
       ))}
       <button className="side-link quiet" onClick={() => setCreating(true)} data-testid="side_new_list"><Icon name="add" />{t('new_list')}</button>

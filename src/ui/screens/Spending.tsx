@@ -71,7 +71,7 @@ function Analysis({ trips }: { trips: NonNullable<ReturnType<typeof useAllTrips>
             <div className="section-title">{t('spending_by_month')}</div>
             <div className="bars" dir="ltr">
               {months.map(m => (
-                <button key={m.month} className={selected === m.month ? 'on' : ''} aria-pressed={selected === m.month} aria-label={`${monthName(m.month)}: ${price(m.total)}`}
+                <button key={m.month} className={selected === m.month ? 'on' : ''} aria-pressed={selected === m.month}
                   onClick={() => setSelected(selected === m.month ? null : m.month)} title={`${monthName(m.month)}: ${price(m.total)}`}>
                   {months.length <= 6 && m.total > 0 && <span className="val">{Math.round(m.total).toLocaleString()}</span>}
                   <span className="bar" style={{ height: `${(m.total / max) * 82}%` }} />

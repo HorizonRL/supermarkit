@@ -5,7 +5,7 @@ import { watchClose } from '../../data/back'
 import { safePicture } from '../../data/images'
 import { formatStopwatch, pace, shoppingElapsedMs, stepFor } from '../../domain/session'
 import { isSwipe } from '../../domain/swipe'
-import { useNow, useWide } from '../../data/hooks'
+import { useNeeded, useNow, useWide } from '../../data/hooks'
 import { useI18n } from '../../i18n'
 import { type Category, categoryEmoji, type QtyUnit, type ShoppingSession } from '../../model'
 import { Icon, type IconName } from './icons'
@@ -349,6 +349,26 @@ export function useKeptSet(storageKey: string) {
   return [set, toggle, put] as const
 }
 
+/** Text being written, kept for the browser session until it's used, so closing by mistake doesn't lose it. */
+export function useDraft(key: string, initial?: string) {
+  const storageKey = `supermarkit.draft.${key}`
+  const [text, setText] = useState(() => {
+    try { return initial || (sessionStorage.getItem(storageKey) ?? '') } catch { return initial ?? '' }
+  })
+  const set = useCallback((v: string) => {
+    setText(v)
+    try { if (v) sessionStorage.setItem(storageKey, v); else sessionStorage.removeItem(storageKey) } catch { /* private mode: no draft */ }
+  }, [storageKey])
+  return [text, set] as const
+}
+
+/** "5 to buy" for a list. */
+export function NeededCount({ listId, short }: { listId: string; short?: boolean }) {
+  const { plural } = useI18n()
+  const n = useNeeded(listId)
+  return n == null ? <>&nbsp;</> : <span title={plural('needed_n', n)}>{short ? n : plural('needed_n', n)}</span>
+}
+
 const AVATAR_COLORS = ['#0a7848', '#1768ac', '#6a35c9', '#c02a62', '#0b7489', '#3f51b5', '#97590a', '#97288f']
 export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
   let h = 0
@@ -364,7 +384,7 @@ export function EmptyState({ icon, title, body, children }: { icon: IconName; ti
   return (
     <div className="empty">
       <Icon name={icon} />
-      <h3>{title}</h3>
+      <h2>{title}</h2>
       {body && <div className="muted">{body}</div>}
       {children}
     </div>
