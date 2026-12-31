@@ -1,9 +1,32 @@
+<div align="center">
+
+<img src="public/icon-192.png" width="88" alt="">
+
 # SuperMarkIt
 
-A grocery-shopping web app: shared lists, live shopping trips, and store-ordered aisles.
-It's a React + TypeScript progressive web app (installable on a phone's home screen, works offline), with Firebase Auth (Google sign-in) and Cloud Firestore for real-time sync. It's hosted on Firebase Hosting at https://supermarkit-b698b.firebaseapp.com (the old GitHub Pages address forwards there).
+**Shared grocery lists, live shopping trips and store-ordered aisles.**
+
+![status: ready](https://img.shields.io/badge/status-ready-2ea44f) [![Build](https://github.com/HorizonRL/supermarkit/actions/workflows/deploy.yml/badge.svg)](https://github.com/HorizonRL/supermarkit/actions/workflows/deploy.yml) ![React: TypeScript](https://img.shields.io/badge/React-TypeScript-3178c6) ![languages: English | עברית](https://img.shields.io/badge/languages-English%20|%20עברית-6e7781)
+
+[**Open the app**](https://supermarkit-b698b.firebaseapp.com)
+
+<img src="docs/media/demo.gif" width="800" alt="Typing groceries into a list, then ticking them off on a shopping trip">
+
+</div>
+
+An installable web app (React, TypeScript) that works offline, with Google sign-in and live sync through Firebase.
 
 The original Android app (Kotlin, Jetpack Compose) is kept in git history at the `android-v1.1.3` tag. Both use the same Firestore data.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/media/list.png" alt="Type it, and it is sorted by aisle"><br><sub>Type it, and it is sorted by aisle</sub></td>
+    <td align="center" width="33%"><img src="docs/media/trip.png" alt="Tick items off as you shop"><br><sub>Tick items off as you shop</sub></td>
+    <td align="center" width="33%"><img src="docs/media/finish.png" alt="Finish and log the price"><br><sub>Finish and log the price</sub></td>
+  </tr>
+</table>
 
 ## Features
 - **Fast list building.** The quick-add bar understands `2 milk`, `1.5 kg tomatoes`, `500g cheese` and `חלב 2`. **Write or paste a message** on the home screen turns a request the way people text it ("היי תקנה בבקשה חלב ולחם, שני קילו עגבניות", or several copied WhatsApp messages) into items: review, one tap, done. It goes to your shared list unless you pick another. On Android, the installed app also accepts text from the Share menu. Suggestions come from your own history and from a built-in bilingual catalog, and each item's type is detected automatically. Adding something that's already on the list increases its amount instead of creating a duplicate.
